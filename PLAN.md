@@ -26,6 +26,8 @@ Clics du LFO volontairement absents : le concepteur lui-même les regrette (FAQ)
 - SDK d'Akai : aucun contrôle des pads. L'éclairage passe par le port MIDI interne « Private » (`mpc/src/pads.h`), identifiant One+ = 0x56.
 - Le plugin ne sait pas si sa piste est affichée : il éclaire 30 s après le dernier geste, puis laisse la MPC reprendre ses couleurs.
 - Notes : le premier pad frappé fixe le do de base ; LEARN PADS si la disposition des pads n'est pas chromatique.
+- Écran : une seule façade (demande de l'utilisateur), dessinée par `mpc/facade.py`. La MPC relie au plus 16 réglages aux Q-Links : trois touches F montrent la même façade et changent seulement la zone reliée.
+- Dans TUI.json, ne jamais mettre `"image": ""` dans un widget Image : la MPC plante. `validate.py` le signale.
 - Q-Links : un cran vaut 1/128 de la course, d'où les réglages FINE.
 
 ## Faits retenus (manuel V2.1, FAQ de SOMA, essai Sound On Sound)
