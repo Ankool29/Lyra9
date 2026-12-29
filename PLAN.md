@@ -26,7 +26,8 @@ Clics du LFO volontairement absents : le concepteur lui-même les regrette (FAQ)
 - SDK d'Akai : aucun contrôle des pads. L'éclairage passe par le port MIDI interne « Private » (`mpc/src/pads.h`), identifiant One+ = 0x56.
 - Le plugin ne sait pas si sa piste est affichée : il éclaire 30 s après le dernier geste, puis laisse la MPC reprendre ses couleurs.
 - Notes : le premier pad frappé fixe le do de base ; LEARN PADS si la disposition des pads n'est pas chromatique.
-- Écran : une seule façade (demande de l'utilisateur), dessinée par `mpc/facade.py`. La MPC relie au plus 16 réglages aux Q-Links : trois touches F montrent la même façade et changent seulement la zone reliée.
+- Écrans : quatre (VOIX 1-4, VOIX 5-8, LFO FM, EFFETS), dessinés par `mpc/facade.py`. La façade unique a été essayée sur la One+ puis abandonnée : trop serrée.
+- Vu sur la One+ : une bande d'images de bouton n'est PAS mise à l'échelle, elle est coupée. La dessiner à la taille exacte de son cadre, même si l'aperçu du SDK l'étire.
 - Dans TUI.json, ne jamais mettre `"image": ""` dans un widget Image : la MPC plante. `validate.py` le signale.
 - Q-Links : un cran vaut 1/128 de la course, d'où les réglages FINE.
 

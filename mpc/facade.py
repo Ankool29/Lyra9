@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Façade unique du plugin MPC : toutes les commandes sur un écran, comme l'app Android.
+"""Écrans du plugin MPC : quatre façades dessinées, avec les commandes et les couleurs de l'app Android.
 
 Usage : facade.py <projet dans le SDK>, après une première construction. On y reprend les fenêtres de réglage
 en grand (double tape) fabriquées par le SDK ; tout le reste est dessiné ici et écrit dans skins/.
@@ -11,7 +11,6 @@ W, H, S = 1280, 628, 3  # écran, et suréchantillonnage des dessins
 FOND, PANNEAU, TRAIT = (28, 27, 32), (42, 41, 48), (92, 89, 99)
 CLAIR, GRIS, CORAIL, BLEU = (237, 234, 228), (196, 192, 201), (232, 131, 107), (143, 184, 222)
 COULEURS = dict(corail=CORAIL, bleu=BLEU, clair=CLAIR)
-IMAGES = 101  # positions d'un bouton rotatif
 
 projet = sys.argv[1]
 SDK = os.path.abspath(os.path.join(projet, "../.."))
@@ -43,8 +42,12 @@ def degrade_disque(d, cx, cy, r, haut, bas):
 
 
 # --- Images ---------------------------------------------------------------------------------------------------------
-def bande_bouton(nom, couleur, t=92):
-    T = t * S
+def bande_bouton(nom_couleur, t):
+    """Dessinée à la taille exacte : la vraie MPC ne met pas les bandes à l'échelle (vu sur une One+), elle les coupe."""
+    nom, couleur, T = "bouton_%s_%d.png" % (nom_couleur, t), COULEURS[nom_couleur], t * S
+    IMAGES = min(101, 9200 // t)  # hauteur de bande vérifiée sur la machine
+    if os.path.exists(os.path.join(skins, nom)):
+        return nom, IMAGES
     bande = Image.new("RGBA", (t, t * IMAGES))
     for i in range(IMAGES):
         im = Image.new("RGBA", (T, T))
@@ -63,14 +66,15 @@ def bande_bouton(nom, couleur, t=92):
         d.line([pt(v, .58), pt(v, .74)], fill=CLAIR, width=int(4 * S))
         bande.paste(im.resize((t, t), Image.LANCZOS), (0, i * t))
     bande.save(os.path.join(skins, nom), optimize=True)
+    return nom, IMAGES
 
 
 def bande_levier(nom, positions, couleur, w, h, haut_en_premier, repos):
     """Une image par valeur du paramètre. [positions] est écrit de haut en bas ; [repos] : position sans couleur."""
     n = len(positions)
     bande = Image.new("RGBA", (w, h * n))
-    larg = max(police(19, True).getlength(t) for t in positions) / S
-    corps, ecart = 26, 6
+    larg = max(police(25, True).getlength(t) for t in positions) / S
+    corps, ecart = 36, 8
     x = (w - corps - ecart - larg) / 2 + corps / 2
     for valeur in range(n):
         k = valeur if haut_en_premier else n - 1 - valeur
@@ -79,14 +83,14 @@ def bande_levier(nom, positions, couleur, w, h, haut_en_premier, repos):
         degrade_disque(d, x * S, h / 2 * S, corps / 2 * S, (201, 198, 206), (106, 103, 113))
         r = corps * .3
         d.ellipse([(x - r) * S, (h / 2 - r) * S, (x + r) * S, (h / 2 + r) * S], fill=(23, 22, 26))
-        portee = min(h / 2 - 10, 34)
+        portee = min(h / 2 - 16, 26 * (n - 1) + 14)
         y = h / 2 + (2 * k / (n - 1) - 1) * portee
-        d.line([(x * S, h / 2 * S), (x * S, y * S)], fill=(155, 152, 163), width=8 * S)
-        degrade_disque(d, x * S, y * S, 8.5 * S, (255, 255, 255), (166, 163, 173))
+        d.line([(x * S, h / 2 * S), (x * S, y * S)], fill=(155, 152, 163), width=11 * S)
+        degrade_disque(d, x * S, y * S, 12 * S, (255, 255, 255), (166, 163, 173))
         for i, t in enumerate(positions):
             ty = h / 2 + (2 * i / (n - 1) - 1) * portee
             actif = i == k
-            texte(d, x + corps / 2 + ecart, ty, t, 19, (CLAIR if i == repos else couleur) if actif else (150, 146, 156), actif, "lm")
+            texte(d, x + corps / 2 + ecart, ty, t, 25, (CLAIR if i == repos else couleur) if actif else (150, 146, 156), actif, "lm")
         bande.paste(im.resize((w, h), Image.LANCZOS), (0, valeur * h))
     bande.save(os.path.join(skins, nom), optimize=True)
 
@@ -126,7 +130,7 @@ def composant(actions, enfants, fond="00000000"):
             "disableCoarseDataWheel": False, "componentsData": enfants}
 
 
-def valeur(taille=22.0):
+def valeur(taille=26.0):
     return {"version": 1, "textStyle": {"version": 1, "font": {"version": 1, "name": "Titillium Web", "style": "SemiBold", "height": taille},
                                         "colour": "ffedeae4", "justification": "horizontallyCentred verticallyCentred", "case": "Original"},
             "type": "Value", "handleName": "Data"}
@@ -138,14 +142,19 @@ def cadre_focus(w, h):
 
 
 Q = ("Mouse Down", "Q-Link", "")
-definitions, sur_page, zones = {}, [], {}
-fond = Image.new("RGB", (W * S, H * S))
-df = ImageDraw.Draw(fond)
-for y in range(H * S):
-    q = y / (H * S)
-    df.line([(0, y), (W * S, y)], fill=tuple(int(a + (b - a) * q) for a, b in zip(PANNEAU, FOND)))
+definitions, ecrans = {}, []
+ETIQ = 34  # hauteur du nom au-dessus d'une commande
 
-ETIQ = 26  # hauteur du nom au-dessus d'une commande
+
+def nouvel_ecran(nom, qlinks):
+    """Ouvre un écran : les commandes posées ensuite y vont. [qlinks] : colonnes de quatre commandes, None = vide."""
+    global df, sur_page, zones
+    fond = Image.new("RGB", (W * S, H * S))
+    df, sur_page, zones = ImageDraw.Draw(fond), [], {}
+    for y in range(H * S):
+        q = y / (H * S)
+        df.line([(0, y), (W * S, y)], fill=tuple(int(a + (b - a) * q) for a, b in zip(PANNEAU, FOND)))
+    ecrans.append(dict(nom=nom, qlinks=qlinks, fond=fond, entrees=sur_page, zones=zones))
 
 
 def poser(param, type_, r):
@@ -153,22 +162,18 @@ def poser(param, type_, r):
     zones[param] = r
 
 
-def rotatif(param, titre, x, y, w, t, couleur, note=False, marge=0):
-    x, y, w = int(x), int(y), int(w)
-    """[note] : la valeur reste affichée dessous. Sinon elle remplace le nom tant que la commande est choisie."""
-    h = ETIQ + 2 * marge + t + (28 if note else 0)
-    type_ = "rot_%s_%d_%d_%d%s" % (couleur, w, t, marge, "_n" if note else "")
+def rotatif(param, titre, x, y, w, t, couleur, marge=0):
+    """La valeur reste affichée sous le bouton. [marge] centre le bouton en face des leviers plus hauts."""
+    h = ETIQ + marge + t + max(marge, 34)
+    type_ = "rot_%s_%d_%d_%d" % (couleur, w, t, marge)
     if type_ not in definitions:
-        e = [cadre_focus(w, h),
-             entree("bouton", "Knob", {"version": 3, "knobType": "FilmStrip", "filmStrip": "bouton_%s.png" % couleur, "numFrames": IMAGES,
-                                       "invert": False, "dragOrientation": "Vertical", "handleName": "Data"}, ((w - t) / 2, ETIQ + marge, t, t))]
-        if note:
-            e.append(entree("note", "Label", valeur(24.0), (0, ETIQ + t - 2, w, 30)))
-        else:
-            e.append(entree("cache", "Image", {"version": 2, "imageType": "Regular", "colour": "ff34323b", "image": "Invalid"}, (1, 1, w - 2, ETIQ - 2), visible="WhenFocussed"))
-            e.append(entree("valeur", "Label", valeur(), (0, 0, w, ETIQ), visible="WhenFocussed"))
-        definitions[type_] = composant([Q, ("Double Click", "Show Overlay", "knob overlay"), ("Enter Pressed", "Show Overlay", "knob overlay")], e)
-    texte(df, x + w / 2, y + ETIQ / 2, titre, 21, GRIS)
+        image, n = bande_bouton(couleur, t)
+        definitions[type_] = composant([Q, ("Double Click", "Show Overlay", "knob overlay"), ("Enter Pressed", "Show Overlay", "knob overlay")], [
+            cadre_focus(w, h),
+            entree("bouton", "Knob", {"version": 3, "knobType": "FilmStrip", "filmStrip": image, "numFrames": n,
+                                      "invert": False, "dragOrientation": "Vertical", "handleName": "Data"}, ((w - t) // 2, ETIQ + marge, t, t)),
+            entree("valeur", "Label", valeur(), (0, ETIQ + marge + t, w, 34))])
+    texte(df, x + w / 2, y + ETIQ / 2, titre, 25, GRIS)
     poser(param, type_, (x, y, w, h))
 
 
@@ -188,101 +193,95 @@ def levier(param, titre, positions, x, y, w, t, couleur, haut_en_premier=True, r
                                   (0, ETIQ + i * t / n, w, t / n)))
         actions = [Q] + ([("Mouse Down", "Toggle Switch", "")] if n == 2 else []) + [("Enter Pressed", "Show Overlay", "knob overlay")]
         definitions[type_] = composant(actions, [cadre_focus(w, h), dessin] + touches)
-    texte(df, x + w / 2, y + ETIQ / 2, titre, 21, GRIS)
+    texte(df, x + w / 2, y + ETIQ / 2, titre, 25, GRIS)
     poser(param, type_, (x, y, w, h))
 
 
 def section(x, y, w, h, couleur, titre=None):
     df.rounded_rectangle([x * S, y * S, (x + w) * S, (y + h) * S], 10 * S, outline=couleur, width=int(1.6 * S))
     if titre:
-        texte(df, x + w / 2, y + 15, titre, 20, CLAIR, True)
+        texte(df, x + w / 2, y + 24, titre, 24, CLAIR, True)
 
 
-# --- Disposition : la même que l'app ------------------------------------------------------------------------------------
-for c in COULEURS:
-    bande_bouton("bouton_%s.png" % c, COULEURS[c])
-bande_couper("couper.png")
+# --- Écrans ---------------------------------------------------------------------------------------------------------------
 shutil.copy(os.path.join(genere, "hit_area.png"), skins)
-
+bande_couper("couper.png", 104)
 ON = ["oui", "non"]
-C, T1 = 77, 68  # largeur d'une colonne et taille des boutons du bandeau
-section(6, 4, 4 * C + 4, 126, TRAIT, "HYPER LFO")
-section(18 + 4 * C, 4, 8 * C + 4, 126, TRAIT, "MOD DELAY")
-section(30 + 12 * C, 4, 4 * C + 4, 126, TRAIT, "DISTORTION")
-colonne = lambda i: 8 + i * C + (0 if i < 4 else 12 if i < 12 else 24)
-Y = 29
-rotatif("FREQ A", "FREQ A", colonne(0), Y, C, T1, "clair")
-rotatif("FREQ B", "FREQ B", colonne(1), Y, C, T1, "clair")
-levier("LFO MODE", "MODE", ["AND", "OR"], colonne(2), Y, C, T1, "clair")
-levier("LINK", "LINK", ON, colonne(3), Y, C, T1, "clair", False)
-rotatif("TIME 1", "TIME 1", colonne(4), Y, C, T1, "clair")
-rotatif("DELAY MOD 1", "MOD 1", colonne(5), Y, C, T1, "clair")
-rotatif("TIME 2", "TIME 2", colonne(6), Y, C, T1, "clair")
-rotatif("DELAY MOD 2", "MOD 2", colonne(7), Y, C, T1, "clair")
-levier("DELAY SRC", "SOURCE", ["SELF", "LFO"], colonne(8), Y, C, T1, "clair")
-levier("ONDE", "ONDE", ["TRI", "SQR"], colonne(9), Y, C, T1, "clair")
-rotatif("FEEDBACK", "FB", colonne(10), Y, C, T1, "clair")
-rotatif("DELAY MIX", "MIX", colonne(11), Y, C, T1, "clair")
-rotatif("DRIVE", "DRIVE", colonne(12), Y, C, T1, "clair")
-rotatif("DISTO MIX", "MIX", colonne(13), Y, C, T1, "clair")
-rotatif("VOL", "VOL", colonne(14), Y, C, T1, "clair")
-rotatif("ANALOG", "ANALOG", colonne(15), Y, C, T1, "clair")
-
-LG, CENTRE = 560, 128  # largeur d'un groupe et de la colonne centrale
-for g, (x0, coul) in enumerate([(6, "corail"), (W - 6 - LG, "bleu")]):
-    section(x0, 138, LG, 484, tuple(int(v * .6) for v in COULEURS[coul]))
-    c8, y1 = (LG - 8) / 8, 144
-    rang = "5-8" if g else "1-4"
-    for q in range(2):
-        p = 2 * g + q
-        paire = "%d-%d" % (2 * p + 1, 2 * p + 2)
-        x = x0 + 4 + q * 5 * c8
-        levier("SOURCE " + paire, "SRC", ["FM", "off", "LFO"], x, y1, c8, 144, coul, repos=1)
-        rotatif("MOD " + paire, "MOD", x + c8, y1, c8, 67, coul, marge=38)
-        rotatif("SHARP " + paire, "SHARP", x + 2 * c8, y1, c8, 67, coul, marge=38)
-    rotatif("HOLD " + rang, "HOLD", x0 + 4 + 3 * c8, y1, c8, 67, coul, marge=38)
-    rotatif("PITCH " + rang, "PITCH", x0 + 4 + 4 * c8, y1, c8, 67, coul, marge=38)
-    c6, y2 = (LG - 8) / 6, 324
-    for q in range(2):
-        for k in range(2):
-            v = 4 * g + 2 * q + k + 1
-            x = x0 + 4 + (3 * q + 2 * k) * c6
-            rotatif("TUNE %d" % v, "TUNE %d" % v, x, y2, c6, 92, coul, True)
-            rotatif("FINE %d" % v, "FINE %d" % v, x, y2 + 160, c6, 60, coul, True)
-        p = 2 * g + q
-        paire = "%d-%d" % (2 * p + 1, 2 * p + 2)
-        levier("FAST " + paire, "FAST " + paire, ["long", "court"], x0 + 4 + (3 * q + 1) * c6, y2, c6, 92, coul, repos=0)
-
-xc = (W - CENTRE) / 2
-levier("TOTAL FB", "TOTAL FB", ON, xc, 140, CENTRE, 56, "corail", False, 1)
-levier("STRUCTURE", "34>56  78>12", ["1 boucle", "2 boucles"], xc, 224, CENTRE, 56, "corail", repos=1)
-levier("VIBRATO", "VIBRATO", ON, xc, 308, CENTRE, 56, "corail", False, 1)
-definitions["couper"] = composant([("Mouse Down", "Toggle Switch", "")], [
-    cadre_focus(CENTRE, ETIQ + 62),
-    entree("poussoir", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0", "image": "couper.png", "numFrames": 2, "handleName": "Data"}, ((CENTRE - 62) / 2, ETIQ, 62, 62))])
-texte(df, W / 2, 392 + ETIQ / 2, "COUPER", 21, GRIS)
-poser("COUPER", "couper", (xc, 392, CENTRE, ETIQ + 62))
-levier("PADS LED", "LED", ON, xc, 484, CENTRE / 2, 56, "clair", False)
-levier("LEARN PADS", "LEARN", ["off", "1-8"], xc + CENTRE / 2, 484, CENTRE / 2, 56, "clair", repos=0)
-texte(df, W / 2, 586, "LEARN : frapper", 19, GRIS)
-texte(df, W / 2, 606, "les pads 1 à 8", 19, GRIS)
-
-fond.resize((W, H), Image.LANCZOS).save(os.path.join(skins, "facade.png"), optimize=True)
 
 
-# --- Trois touches F, une seule façade : seule change la zone suivie par les Q-Links ---------------------------------------
-def voix(r, a, b, d):
-    return [["TUNE %d" % (d + i) for i in range(4)], ["FINE %d" % (d + i) for i in range(4)],
-            ["SOURCE " + a, "MOD " + a, "SHARP " + a, "HOLD " + r], ["PITCH " + r, "SOURCE " + b, "MOD " + b, "SHARP " + b]]
+def couper(x, y, w):
+    h = ETIQ + 104
+    definitions["couper_%d" % w] = composant([("Mouse Down", "Toggle Switch", "")], [
+        cadre_focus(w, h),
+        entree("poussoir", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0", "image": "couper.png", "numFrames": 2, "handleName": "Data"}, ((w - 104) // 2, ETIQ, 104, 104))])
+    texte(df, x + w / 2, y + ETIQ / 2, "COUPER", 25, GRIS)
+    poser("COUPER", "couper_%d" % w, (x, y, w, h))
 
 
-onglets = [("VOIX 1-4", voix("1-4", "1-2", "3-4", 1)), ("VOIX 5-8", voix("5-8", "5-6", "7-8", 5)),
-           ("EFFETS", [["FREQ A", "FREQ B", "LFO MODE", "LINK"], ["TIME 1", "DELAY MOD 1", "TIME 2", "DELAY MOD 2"],
-                       ["DELAY SRC", "ONDE", "FEEDBACK", "DELAY MIX"], ["DRIVE", "DISTO MIX", "VOL", "ANALOG"]])]
+# Deux écrans de voix. Colonnes de Q-Links : voix 1 et 2, voix 3 et 4, MOD-SHARP-HOLD-PITCH, MOD-SHARP
+for g, coul in enumerate(("corail", "bleu")):
+    v0, rang = 4 * g + 1, "5-8" if g else "1-4"
+    a, b = ("5-6", "7-8") if g else ("1-2", "3-4")
+    nouvel_ecran("VOIX " + rang, [["TUNE %d" % v0, "FINE %d" % v0, "TUNE %d" % (v0 + 1), "FINE %d" % (v0 + 1)],
+                                  ["TUNE %d" % (v0 + 2), "FINE %d" % (v0 + 2), "TUNE %d" % (v0 + 3), "FINE %d" % (v0 + 3)],
+                                  ["MOD " + a, "SHARP " + a, "HOLD " + rang, "PITCH " + rang], ["MOD " + b, "SHARP " + b, None, None]])
+    sombre = tuple(int(v * .6) for v in COULEURS[coul])
+    for k in range(4):
+        x = 8 + k * 284
+        section(x, 12, 276, 248, sombre)
+        rotatif("TUNE %d" % (v0 + k), "TUNE %d" % (v0 + k), x + 4, 26, 156, 144, coul)
+        rotatif("FINE %d" % (v0 + k), "FINE %d" % (v0 + k), x + 162, 26, 110, 104, coul, 20)
+    couper(1148, 60, 124)
+    c, y = 124, 328
+    section(8, 276, 4 * c + 8, 336, sombre, "VOIX " + a)
+    section(520, 276, 240, 336, sombre, "VOIX " + rang)
+    section(768, 276, 4 * c + 8, 336, sombre, "VOIX " + b)
+    for x, paire, ordre_ in ((12, a, (0, 1, 2, 3)), (772, b, (2, 3, 0, 1))):
+        levier("SOURCE " + paire, "SOURCE", ["FM", "off", "LFO"], x + ordre_[0] * c, y, c, 180, coul, repos=1)
+        levier("FAST " + paire, "FAST", ["long", "court"], x + ordre_[1] * c, y, c, 180, coul, repos=0)
+        rotatif("MOD " + paire, "MOD", x + ordre_[2] * c, y, c, 104, coul, 38)
+        rotatif("SHARP " + paire, "SHARP", x + ordre_[3] * c, y, c, 104, coul, 38)
+    rotatif("HOLD " + rang, "HOLD", 524, y, 116, 104, coul, 38)
+    rotatif("PITCH " + rang, "PITCH", 640, y, 116, 104, coul, 38)
+
+nouvel_ecran("LFO FM", [["FREQ A", "FREQ B", "LFO MODE", "LINK"], ["TOTAL FB", "STRUCTURE", "VIBRATO", None]])
+c = 204
+section(8, 12, 4 * c + 8, 292, TRAIT, "HYPER LFO")
+rotatif("FREQ A", "FREQ A", 12, 62, c, 120, "clair", 20)
+rotatif("FREQ B", "FREQ B", 12 + c, 62, c, 120, "clair", 20)
+levier("LFO MODE", "MODE", ["AND", "OR"], 12 + 2 * c, 62, c, 160, "clair")
+levier("LINK", "LINK", ON, 12 + 3 * c, 62, c, 160, "corail", False, 1)
+section(8, 320, 4 * c + 8, 292, TRAIT, "MODULATION FM")
+levier("TOTAL FB", "TOTAL FB", ON, 12, 370, c, 160, "corail", False, 1)
+levier("STRUCTURE", "34>56  78>12", ["1 boucle", "2 boucles"], 12 + c, 370, c, 160, "corail", repos=1)
+levier("VIBRATO", "VIBRATO", ON, 12 + 2 * c, 370, c, 160, "corail", False, 1)
+couper(12 + 3 * c, 398, c)
+section(840, 12, 432, 600, TRAIT, "PADS")
+levier("PADS LED", "LUMIÈRE", ON, 852, 62, c, 160, "corail", False, 1)
+levier("LEARN PADS", "LEARN", ["off", "pads 1-8"], 852 + c, 62, c, 160, "corail", repos=0)
+for k, t in enumerate(["LEARN sert si les mauvais pads", "répondent : mettre sur « pads 1-8 »,", "puis frapper les pads 1 à 8", "dans l'ordre."]):
+    texte(df, 1056, 330 + 34 * k, t, 24, GRIS)
+
+nouvel_ecran("EFFETS", [["TIME 1", "DELAY MOD 1", "TIME 2", "DELAY MOD 2"], ["DELAY SRC", "ONDE", "FEEDBACK", "DELAY MIX"], ["DRIVE", "DISTO MIX", "VOL", "ANALOG"]])
+c = 157
+section(8, 12, 1264, 292, TRAIT, "MOD DELAY")
+for k, (n, t) in enumerate([("TIME 1", "TIME 1"), ("DELAY MOD 1", "MOD 1"), ("TIME 2", "TIME 2"), ("DELAY MOD 2", "MOD 2"),
+                            ("DELAY SRC", ["SELF", "LFO"]), ("ONDE", ["TRI", "SQR"]), ("FEEDBACK", "FEEDBACK"), ("DELAY MIX", "MIX")]):
+    if isinstance(t, list):
+        levier(n, "SOURCE" if n == "DELAY SRC" else n, t, 12 + k * c, 62, c, 160, "clair")
+    else:
+        rotatif(n, t, 12 + k * c, 62, c, 120, "clair", 20)
+section(8, 320, 2 * c + 8, 292, TRAIT, "DISTORTION")
+rotatif("DRIVE", "DRIVE", 12, 370, c, 120, "clair", 20)
+rotatif("DISTO MIX", "MIX", 12 + c, 370, c, 120, "clair", 20)
+section(338, 320, 3 * c + 8, 292, TRAIT, "SORTIE")
+rotatif("VOL", "VOL", 342, 370, c, 120, "clair", 20)
+rotatif("ANALOG", "ANALOG", 342 + c, 370, c, 120, "clair", 20)
+couper(342 + 2 * c, 398, c)
 
 
-def englober(noms):
-    r = [zones[n] for n in noms]
+def englober(zones, noms):
+    r = [zones[n] for n in noms if n]
     x, y = min(a[0] for a in r), min(a[1] for a in r)
     return rect(x, y, max(a[0] + a[2] for a in r) - x, max(a[1] + a[3] for a in r) - y)
 
@@ -305,10 +304,14 @@ brut = dict(json.load(open(os.path.join(genere, "TUI.json"), encoding="utf8"), o
 page = dict(brut["pageData"])
 fenetres = [d for d in dict(page["componentDefinitions"])["localComponentDefinitions"] if "overlay" in dict(d)["key"]]
 assert any(dict(d)["key"] == "knob overlay" for d in fenetres)
-image_fond = entree("facade", "Image", {"version": 2, "imageType": "Regular", "colour": "ff1c1b20", "image": "facade.png"}, (0, 0, W, H))
-tabs = [{"version": 1, "tabName": n, "fnKeyIndex": i, "fnKeySubIndex": 0,
-         "componentDefinition": composant([], [image_fond] + sur_page, "ff1c1b20"),
-         "qlinkBoundsData": [englober(c) for c in cols]} for i, (n, cols) in enumerate(onglets)]
+tabs = []
+for i, e in enumerate(ecrans):
+    image = "ecran%d.png" % (i + 1)
+    e["fond"].resize((W, H), Image.LANCZOS).save(os.path.join(skins, image), optimize=True)
+    image_fond = entree("fond", "Image", {"version": 2, "imageType": "Regular", "colour": "ff1c1b20", "image": image}, (0, 0, W, H))
+    tabs.append({"version": 1, "tabName": e["nom"], "fnKeyIndex": i, "fnKeySubIndex": 0,
+                 "componentDefinition": composant([], [image_fond] + e["entrees"], "ff1c1b20"),
+                 "qlinkBoundsData": [englober(e["zones"], c) for c in e["qlinks"]]})
 sortie = ecrire({"pageData": {"version": 1,
                               "componentDefinitions": {"version": 2, "importFiles": [],
                                                        "localComponentDefinitions": fenetres + [{"key": k, "value": v} for k, v in definitions.items()]},
@@ -318,14 +321,14 @@ for f in os.listdir(genere):  # images dont se servent les fenêtres reprises
     if f.endswith(".png") and '"%s"' % f in sortie:
         shutil.copy(os.path.join(genere, f), skins)
 
-ql = lambda cols: {"Q-Link %d" % (13 + c - 4 * r): INDEX[cols[c][r]] for c in range(4) for r in range(4)}
+ql = lambda cols: {"Q-Link %d" % (13 + c - 4 * r): INDEX[cols[c][r]] if c < len(cols) and cols[c][r] else -1 for c in range(4) for r in range(4)}
 ordre = lambda m: {k: m[k] for k in ("Q-Link %d" % i for i in range(1, 17))}
 json.dump({"version": 4, "info": {"version": 1, "type": "CompleteDescription"},
-           "Screen Mode Q-Links": {"version": 4, "map": [{"Tab": i + 1, "SubTab": 1, "Bank Direction": "Column", "Q-Links": ordre(ql(c))}
-                                                         for i, (_, c) in enumerate(onglets)]},
+           "Screen Mode Q-Links": {"version": 4, "map": [{"Tab": i + 1, "SubTab": 1, "Bank Direction": "Column", "Q-Links": ordre(ql(e["qlinks"]))}
+                                                         for i, e in enumerate(ecrans)]},
            "Program Mode Q-Links": ordre(ql([["HOLD 1-4", "HOLD 5-8", "PITCH 1-4", "PITCH 5-8"], ["MOD " + p for p in ("1-2", "3-4", "5-6", "7-8")],
                                             ["TIME 1", "TIME 2", "FEEDBACK", "DELAY MIX"], ["DRIVE", "DISTO MIX", "VOL", "ANALOG"]]))},
           open(os.path.join(skins, "Q-Links.json"), "w"), indent=1)
-manque = set(INDEX) - set(zones)
-assert not manque, "absents de la façade : %s" % manque
-print("façade : %d commandes, %d composants" % (len(zones), len(definitions)))
+manque = set(INDEX) - {n for e in ecrans for n in e["zones"]}
+assert not manque, "absents des écrans : %s" % manque
+print("%d écrans, %d composants" % (len(ecrans), len(definitions)))
