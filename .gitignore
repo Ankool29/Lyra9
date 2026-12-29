@@ -5,3 +5,5 @@ build/
 local.properties
 *.iml
 .idea/
+mpc/.sdk/
+*.zip

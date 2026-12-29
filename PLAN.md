@@ -5,6 +5,7 @@
 3. Hyper LFO, double delay, distorsion (validée)
 4. Imperfections analogiques (souffle, fuites entre voix, dérive), bouton ANALOG (validée)
 5. Presets et enregistrement WAV (écrite, à tester sur le téléphone)
+6. Plugin MPC One+ : 8 premiers pads comme capteurs, sans note, seuls éclairés (écrit, à tester sur la MPC)
 
 Écran (demande de l'utilisateur, 29/12/2026) : paysage, une seule façade avec toutes les commandes de la machine, mêmes noms et mêmes sens de leviers.
 En haut HYPER LFO, MOD DELAY, DISTORTION ; au milieu les voix ; en bas les 8 capteurs. Ajouts hors machine : une barre tout en haut (presets, REC, COUPER), ANALOG, note sous TUNE.
@@ -20,6 +21,12 @@ Clics du LFO volontairement absents : le concepteur lui-même les regrette (FAQ)
 - Le son a été validé par l'utilisateur le 29/12/2026 : ne plus changer les dosages du moteur, ils modifieraient les presets.
 - `Presets.kt` : presets d'usine en texte (TUNE en notes MIDI), presets de l'utilisateur dans `presets.txt` (une ligne chacun). Ajouter un réglage : seulement à la fin de `Reglages`.
 - `Enregistreur.kt` : la sortie est écrite en float dans le cache, puis convertie (`modele/Wav.kt`) en WAV mono 24 bits 44,1 kHz dans Musique/Lyra9. 20 minutes maximum.
+
+## Plugin MPC
+- SDK d'Akai : aucun contrôle des pads. L'éclairage passe par le port MIDI interne « Private » (`mpc/src/pads.h`), identifiant One+ = 0x56.
+- Le plugin ne sait pas si sa piste est affichée : il éclaire 30 s après le dernier geste, puis laisse la MPC reprendre ses couleurs.
+- Notes : le premier pad frappé fixe le do de base ; LEARN PADS si la disposition des pads n'est pas chromatique.
+- Q-Links : un cran vaut 1/128 de la course, d'où les réglages FINE.
 
 ## Faits retenus (manuel V2.1, FAQ de SOMA, essai Sound On Sound)
 - Oscillateurs : HEF4093 en trigger de Schmitt, sortie triangle ; SHARP va du triangle au carré.
