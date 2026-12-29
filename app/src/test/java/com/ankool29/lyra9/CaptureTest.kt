@@ -1,0 +1,74 @@
+package com.ankool29.lyra9
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import com.ankool29.lyra9.modele.Reglages
+import com.ankool29.lyra9.ui.Instrument
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Écran dessiné et touché sans téléphone, à la taille du S25 Ultra. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
+class CaptureTest {
+    @get:Rule val ecran = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun gestes() {
+        val envois = mutableListOf<Pair<Int, Float>>()
+        var coupe = 0
+        val etat = Etat(null) { _, _ -> }
+        etat[Reglages.HOLD + 1] = 0.6f
+        etat[Reglages.FAST + 2] = 1f
+        ecran.setContent {
+            Instrument(etat, { v, f -> envois += v to f }, { coupe++ }, null, floatArrayOf(1f, .7f, .4f, .1f, 0f, .5f, .9f, .2f))
+        }
+        ecran.waitForIdle()
+        val vue = ecran.activity.window.decorView
+        val image = Bitmap.createBitmap(vue.width, vue.height, Bitmap.Config.ARGB_8888)
+        ecran.runOnUiThread { vue.draw(Canvas(image)) }
+        File("build/captures").mkdirs()
+        File("build/captures/ecran.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        // Deux doigts sur deux capteurs, puis glissé de l'un vers un troisième
+        ecran.onRoot().performTouchInput {
+            down(0, Offset(width * 0.12f, height * 0.72f))
+            down(1, Offset(width * 0.88f, height * 0.95f))
+            moveTo(0, Offset(width * 0.38f, height * 0.72f))
+            up(0)
+            up(1)
+        }
+        assertTrue(envois.any { it.first == 0 && it.second > 0f })
+        assertTrue(envois.any { it.first == 7 && it.second > 0f })
+        assertTrue(envois.any { it.first == 1 && it.second > 0f })
+        for (v in listOf(0, 1, 7)) assertEquals("voix $v relâchée", 0f, envois.last { it.first == v }.second)
+
+        val avant = etat[Reglages.TUNE]
+        ecran.onNodeWithContentDescription("TUNE 1").performTouchInput {
+            down(center); moveBy(Offset(0f, -60f)); moveBy(Offset(0f, -60f)); up()
+        }
+        assertTrue(etat[Reglages.TUNE] > avant)
+        ecran.onNodeWithContentDescription("FAST 1-2").performClick()
+        assertEquals(1f, etat[Reglages.FAST])
+        ecran.onNodeWithText("Couper").performClick()
+        assertEquals(1, coupe)
+        assertEquals(0f, etat[Reglages.HOLD + 1])
+    }
+}

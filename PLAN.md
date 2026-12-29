@@ -1,0 +1,22 @@
+# Plan de Lyra9
+
+1. 8 voix, capteurs, TUNE, SHARP, FAST, PITCH, HOLD (écrite, à tester sur le téléphone)
+2. FM croisée, TOTAL FB, vibrato
+3. Hyper LFO, double delay, distorsion
+4. Imperfections analogiques (souffle, fuites entre voix, dérive), à comparer à l'oreille avec des démos
+5. Presets et export WAV
+
+Quand les réglages ne tiendront plus sur un écran : capteurs toujours visibles en bas, onglets Voix, LFO, Delay, Disto au-dessus.
+
+## Faits retenus (manuel V2.1, FAQ de SOMA, essai Sound On Sound)
+- Oscillateurs : HEF4093 en trigger de Schmitt, sortie triangle ; SHARP va du triangle au carré.
+- Voix 1-2 graves, 3-6 médiums, 7-8 environ deux fois plus haut. Étendue : du très grave (LFO) à plusieurs kHz.
+- L'enveloppe agit aussi sur la hauteur et la forme d'onde. Pas de VCA final : jamais de silence total.
+- FAST : relâchement court et capteurs moins sensibles, demande un HOLD plus haut. Sinon environ 20 s.
+- FM : source par paire (FM / arrêt / LFO). Structure 34>56, 78>12 : deux boucles de 4 voix, ou une boucle des 8.
+  En deux boucles, 12 et 34 se modulent l'une l'autre, comme 56 et 78.
+- TOTAL FB : la sortie après distorsion remplace le LFO. VIBRATO : un par voix, vitesses différentes.
+- Hyper LFO : A et B carrés, ET / OU, LINK = FM douce (sens A vers B selon le manuel, l'inverse selon Sound On Sound).
+- Delay : 2 lignes à réinjection croisée (PT2399), modulées par elles-mêmes ou par le LFO (carré = ET, triangle = somme de deux triangles). Auto-oscillation un peu après la moitié de FEEDBACK.
+- Ordre : voix, delay, distorsion (DRIVE, MIX), VOL.
+- Valeurs de départ utiles : LIRA-8 de Mike Moreno (licence BSD, à citer si du code est repris). Pas de code repris à ce jour.

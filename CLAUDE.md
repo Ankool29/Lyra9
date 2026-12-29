@@ -1,0 +1,19 @@
+# Lyra9
+
+Synthé de drones Android inspiré du Lyra-8 de SOMA, pour l'usage personnel de l'utilisateur.
+Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par GitHub Actions.
+
+## Technique
+- Moteur C++ dans `app/src/main/cpp/moteur.h` (sans dépendance), sortie Oboe et JNI dans `jni.cpp`.
+  Fil audio : aucun verrou, aucune allocation. Suréchantillonnage x4.
+- Interface Kotlin + Compose, en portrait : `ui/Instrument.kt` (écran), `ui/Commandes.kt` (boutons), `ui/Capteurs.kt`.
+- `modele/Reglages.kt` : réglages 0..1, conversions et numéros, identiques à l'enum Param de `moteur.h`.
+- Tests : `tests-moteur/lancer.sh` (g++), `ReglagesTest`, `CaptureTest` (dessine l'écran dans `app/build/captures/ecran.png`, artefact « rapports-tests »).
+- APK : https://github.com/Ankool29/Lyra9/releases/download/latest/lyra9.apk
+- Ne jamais changer `app/debug.keystore`.
+
+## Règles
+- Textes et commentaires en français ; noms des commandes comme sur l'instrument (TUNE, SHARP, HOLD…).
+- Dessins originaux, sans logo ni nom de marque.
+- Dire à l'utilisateur que rien n'est testé sur un vrai téléphone par Claude.
+- Étapes et faits techniques sur l'original : `PLAN.md`.
