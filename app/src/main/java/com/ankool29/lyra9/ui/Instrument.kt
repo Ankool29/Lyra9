@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -41,9 +46,9 @@ import com.ankool29.lyra9.modele.Reglages.TUNE
 import com.ankool29.lyra9.modele.Reglages.VOLUME
 import kotlin.math.roundToInt
 
-private fun pourcent(x: Float) = "${(x * 100).roundToInt()} %"
+internal fun pourcent(x: Float) = "${(x * 100).roundToInt()} %"
 
-/** Écran unique de l'étape 1. [niveaux] nul : affichage fixe de [figes] (captures de test). */
+/** Onglets de réglages en haut, capteurs toujours visibles en bas. [niveaux] nul : affichage fixe de [figes] (captures de test). */
 @Composable
 fun Instrument(
     etat: Etat, toucher: (Int, Float) -> Unit, couper: () -> Unit,
@@ -63,9 +68,10 @@ fun Instrument(
         }
     }
 
+    var onglet by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().background(Fond).systemBarsPadding().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Lyra9", color = Clair, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Onglets(onglet) { onglet = it }
             Spacer(Modifier.weight(1f))
             BoutonCouper {
                 etat[HOLD] = 0f
@@ -75,12 +81,29 @@ fun Instrument(
             Spacer(Modifier.width(12.dp))
             Rotatif("VOLUME", etat[VOLUME], pourcent(etat[VOLUME]), Clair, { etat[VOLUME] = it }, Reglages.defaut(VOLUME), taille = 36.dp)
         }
-        Groupe(etat, 0, Corail)
-        Spacer(Modifier.height(10.dp))
-        Groupe(etat, 1, Bleu)
-        Spacer(Modifier.height(10.dp))
+        // Même hauteur pour tous les onglets : les capteurs ne bougent pas
+        Box(Modifier.fillMaxWidth().height(334.dp)) {
+            if (onglet == 0) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Groupe(etat, 0, Corail)
+                Groupe(etat, 1, Bleu)
+            } else PageFm(etat)
+        }
+        Spacer(Modifier.height(8.dp))
         Capteurs(courants, { image.longValue }, toucher, Modifier.fillMaxWidth().weight(1f))
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun Onglets(actif: Int, choisir: (Int) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(Relief)) {
+        listOf("Voix", "FM").forEachIndexed { i, nom ->
+            Text(
+                nom, color = if (i == actif) Fond else Clair, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (i == actif) Clair else Relief)
+                    .clickable { choisir(i) }.padding(horizontal = 18.dp, vertical = 9.dp),
+            )
+        }
     }
 }
 

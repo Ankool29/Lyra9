@@ -31,6 +31,33 @@ import java.io.File
 class CaptureTest {
     @get:Rule val ecran = createAndroidComposeRule<ComponentActivity>()
 
+    private fun capturer(nom: String) {
+        ecran.waitForIdle()
+        val vue = ecran.activity.window.decorView
+        val image = Bitmap.createBitmap(vue.width, vue.height, Bitmap.Config.ARGB_8888)
+        ecran.runOnUiThread { vue.draw(Canvas(image)) }
+        File("build/captures").mkdirs()
+        File("build/captures/$nom.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun ongletFm() {
+        val etat = Etat(null) { _, _ -> }
+        etat[Reglages.SOURCE + 1] = Reglages.FM
+        etat[Reglages.SOURCE + 2] = Reglages.FM
+        etat[Reglages.SOURCE + 3] = Reglages.RETOUR
+        etat[Reglages.MOD + 2] = 0.9f
+        ecran.setContent { Instrument(etat, { _, _ -> }, {}, null, FloatArray(8)) }
+        ecran.onNodeWithText("FM").performClick()
+        ecran.onNodeWithContentDescription("SOURCE 1-2 FM").performClick()
+        assertEquals(Reglages.FM, etat[Reglages.SOURCE])
+        capturer("fm-deux-boucles")
+        ecran.onNodeWithContentDescription("STRUCTURE").performClick()
+        ecran.onNodeWithContentDescription("VIBRATO").performClick()
+        assertEquals(1f, etat[Reglages.STRUCTURE])
+        assertEquals(1f, etat[Reglages.VIBRATO])
+        capturer("fm-une-boucle")
+    }
+
     @Test fun gestes() {
         val envois = mutableListOf<Pair<Int, Float>>()
         var coupe = 0
@@ -41,11 +68,7 @@ class CaptureTest {
             Instrument(etat, { v, f -> envois += v to f }, { coupe++ }, null, floatArrayOf(1f, .7f, .4f, .1f, 0f, .5f, .9f, .2f))
         }
         ecran.waitForIdle()
-        val vue = ecran.activity.window.decorView
-        val image = Bitmap.createBitmap(vue.width, vue.height, Bitmap.Config.ARGB_8888)
-        ecran.runOnUiThread { vue.draw(Canvas(image)) }
-        File("build/captures").mkdirs()
-        File("build/captures/ecran.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        capturer("ecran")
 
         // Deux doigts sur deux capteurs, puis glissé de l'un vers un troisième
         ecran.onRoot().performTouchInput {

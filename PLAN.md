@@ -1,12 +1,14 @@
 # Plan de Lyra9
 
-1. 8 voix, capteurs, TUNE, SHARP, FAST, PITCH, HOLD (écrite, à tester sur le téléphone)
-2. FM croisée, TOTAL FB, vibrato
+1. 8 voix, capteurs, TUNE, SHARP, FAST, PITCH, HOLD (testée et validée)
+2. FM croisée, TOTAL FB, vibrato (écrite, à tester sur le téléphone)
 3. Hyper LFO, double delay, distorsion
 4. Imperfections analogiques (souffle, fuites entre voix, dérive), à comparer à l'oreille avec des démos
 5. Presets et export WAV
 
-Quand les réglages ne tiendront plus sur un écran : capteurs toujours visibles en bas, onglets Voix, LFO, Delay, Disto au-dessus.
+Écran : capteurs toujours visibles en bas, onglets au-dessus (Voix, FM ; LFO et effets à l'étape 3).
+Écart provisoire : TOTAL FB est une position de SOURCE. À l'étape 3, avec l'Hyper LFO, SOURCE devient FM / arrêt / LFO
+et TOTAL FB redevient un interrupteur général qui remplace le LFO, comme sur l'original.
 
 ## Faits retenus (manuel V2.1, FAQ de SOMA, essai Sound On Sound)
 - Oscillateurs : HEF4093 en trigger de Schmitt, sortie triangle ; SHARP va du triangle au carré.

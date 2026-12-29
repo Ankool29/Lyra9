@@ -13,7 +13,9 @@ constexpr int SURECH = 4;    // suréchantillonnage (la FM de l'étape 2 en aura
 constexpr int TAPS = 64;
 
 // Numéros de réglages, identiques dans modele/Reglages.kt
-enum Param { TUNE = 0, SHARP = 8, FAST = 12, PITCH = 16, HOLD = 18, VOLUME = 20, NB = 21 };
+enum Param { TUNE = 0, SHARP = 8, FAST = 12, PITCH = 16, HOLD = 18, VOLUME = 20,
+             MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, NB = 31 };
+// SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = TOTAL FB (la sortie de l'instrument)
 
 inline float sature(float x) {  // approximation de tanh
     x = std::clamp(x, -3.f, 3.f);
@@ -63,9 +65,24 @@ public:
             if (coupe) --resteCoupure;
             volume += lissage * (lire(VOLUME) - volume);
             for (int v = 0; v < VOIX; ++v) reglerVoix(v, force[v], coupe);
+            for (int p = 0; p < VOIX / 2; ++p) reglerPaire(p);
             for (int k = 0; k < SURECH; ++k) {
+                // Modulation de chaque paire, à partir de l'échantillon précédent des autres
+                float deltaInc[VOIX / 2];
+                for (int p = 0; p < VOIX / 2; ++p) {
+                    const Paire& q = paires[p];
+                    deltaInc[p] = q.boucle * paires[p ^ 1].filtre + q.grande * paires[(p + 3) & 3].filtre + q.retour * sortie;
+                }
                 float s = 0.f;
-                for (int v = 0; v < VOIX; ++v) s += echantillon(v);
+                for (int p = 0; p < VOIX / 2; ++p) {
+                    const float deux = echantillon(2 * p, deltaInc[p]) + echantillon(2 * p + 1, deltaInc[p]);
+                    // Liaison sans composante continue : deux voix ne peuvent pas se bloquer l'une l'autre
+                    Paire& q = paires[p];
+                    q.brut += coefMod * (deux / 0.48f - q.brut);
+                    q.continu += coefLiaison * (q.brut - q.continu);
+                    q.filtre = q.brut - q.continu;
+                    s += deux;
+                }
                 ligne[pos] = ligne[pos + TAPS] = s;
                 pos = (pos + 1) % TAPS;
             }
@@ -75,6 +92,7 @@ public:
             doux += coefDoux * (y - doux);
             const float h = doux - continu;
             continu += coefContinu * h;
+            sortie = sature(h * 1.4f);  // TOTAL FB : pris avant VOLUME, pour que VOLUME ne change pas le timbre
             const float s = sature(h * volume * 1.4f);
             out[2 * i] = out[2 * i + 1] = s;
         }
@@ -87,6 +105,13 @@ private:
         float inc = 0.f, gain = 1.f, norme = 1.f, amp = 0.f, dAmp = 0.f;
         float derive = 0.f, cibleDerive = 0.f;
         int tirage = 0;
+        float phaseVib = 0.f;
+    };
+    // Une paire de voix, comme source et comme cible de modulation
+    struct Paire {
+        float brut = 0.f, continu = 0.f;
+        float filtre = 0.f;                             // son de la paire, environ -1..1
+        float boucle = 0.f, grande = 0.f, retour = 0.f;  // profondeurs, en pas de phase
     };
 
     float lire(int i) const { return params[i].load(std::memory_order_relaxed); }
@@ -106,6 +131,8 @@ private:
         coefFast = coef(0.18f, fs);
         coefHold = coef(0.25f, fs);
         coefCoupe = coef(0.02f, fs);
+        coefLiaison = 1.f - std::exp(-2.f * (float)M_PI * 8.f / (fs * SURECH));
+        coefMod = 1.f - std::exp(-2.f * (float)M_PI * 7000.f / (fs * SURECH));
         for (int v = 0; v < VOIX; ++v)  // environ 20 s de relâchement, un peu différent par voix
             coefLent[v] = coef(9.f * (1.f + 0.07f * std::sin(2.3f * (float)v + 0.5f)), fs);
         for (int k = 0; k < 64; ++k) coefAttaque[k] = coef(0.008f + 1.1f * std::pow(1.f - (float)k / 63.f, 2.2f), fs);
@@ -120,6 +147,22 @@ private:
             somme += fir[k];
         }
         for (float& c : fir) c /= somme;
+    }
+
+    /**
+     * Structure 0 : deux boucles séparées (1-2 <> 3-4 et 5-6 <> 7-8).
+     * Structure 1 : une boucle des huit voix (3-4 > 5-6 et 7-8 > 1-2 remplacent la source de 5-6 et 1-2).
+     */
+    void reglerPaire(int p) {
+        Paire& q = paires[p];
+        const float m = lire(MOD + p), source = lire(SOURCE + p);
+        // FM linéaire en Hz : les voix graves y sont les plus sensibles
+        const float prof = 4000.f * m * m * m / (fsActuel * SURECH);
+        const bool fm = source > 0.25f && source < 0.75f;
+        const bool grande = lire(STRUCTURE) > 0.5f && (p & 1) == 0;
+        q.boucle += lissage * ((fm && !grande ? prof : 0.f) - q.boucle);
+        q.grande += lissage * ((fm && grande ? prof : 0.f) - q.grande);
+        q.retour += lissage * ((source >= 0.75f ? prof : 0.f) - q.retour);
     }
 
     void reglerVoix(int v, float force, bool coupe) {
@@ -149,29 +192,40 @@ private:
         x.hz += lissage * (hz - x.hz);
         x.sharp += lissage * (lire(SHARP + v / 2) - x.sharp);
         // L'enveloppe agit un peu sur la hauteur et sur le timbre
-        const float f = x.hz * (1.f + x.derive + 0.012f * (x.env - 1.f));
+        // VIBRATO : un oscillateur par voix, chacun à sa vitesse
+        if (v == 0) vibrato += lissage * 0.1f * ((lire(VIBRATO) > 0.5f ? 0.009f : 0.f) - vibrato);
+        static constexpr float vitesses[VOIX] = {3.1f, 4.3f, 2.7f, 5.1f, 3.7f, 4.7f, 2.3f, 5.6f};
+        x.phaseVib += vitesses[v] / fsActuel;
+        if (x.phaseVib >= 1.f) x.phaseVib -= 1.f;
+        const float vib = vibrato > 1e-6f ? vibrato * std::sin(2.f * (float)M_PI * x.phaseVib) : 0.f;
+        const float f = x.hz * (1.f + x.derive + vib + 0.012f * (x.env - 1.f));
         x.inc = std::clamp(f / (fsActuel * SURECH), 0.f, 0.1f);
         const float brillance = x.sharp * x.sharp * (0.35f + 0.65f * x.env);
-        // Le flanc du carré dure toujours quelques échantillons : pas de repliement
-        x.gain = std::max(0.9f, std::min(0.9f + 40.f * brillance, 0.125f / (x.inc + 1e-6f)));
-        x.norme = 1.f / (sature(x.gain) * (1.f + 0.75f * x.sharp));
+        x.gain = 0.9f + 40.f * brillance;
+        x.norme = 1.f / (1.f + 0.75f * x.sharp);
         const float amp = 0.24f * x.env * x.env;
         x.dAmp = (amp - x.amp) / SURECH;
     }
 
-    float echantillon(int v) {
+    float echantillon(int v, float delta) {
         Voix& x = voix[v];
-        x.phase += x.inc;
+        // Comme un oscillateur analogique : la fréquence peut presque s'arrêter, jamais s'inverser
+        const float inc = std::clamp(x.inc + delta, 0.04f * x.inc, 0.1f);
+        x.phase += inc;
         if (x.phase >= 1.f) x.phase -= 1.f;
         x.amp += x.dAmp;
         if (x.amp < 1e-9f) return 0.f;
         const float tri = 4.f * std::fabs(x.phase - 0.5f) - 1.f;
-        return sature(x.gain * tri) * x.norme * x.amp;
+        // Le flanc du carré dure toujours quelques échantillons : pas de repliement
+        const float g = std::max(0.9f, std::min(x.gain, 0.125f / (inc + 1e-6f)));
+        return sature(g * tri) / sature(g) * x.norme * x.amp;
     }
 
     std::atomic<float> params[NB], contact[VOIX], pic[VOIX], niveau[VOIX];
     std::atomic<bool> coupure{false};
     Voix voix[VOIX];
+    Paire paires[VOIX / 2];
+    float coefMod = 0.f, coefLiaison = 0.f, vibrato = 0.f, sortie = 0.f;
     float fsActuel = 0.f, lissage = 0.f, coefDoux = 0.f, coefContinu = 0.f;
     float coefFast = 0.f, coefHold = 0.f, coefCoupe = 0.f, coefLent[VOIX] = {}, coefAttaque[64] = {};
     float fir[TAPS] = {}, ligne[2 * TAPS] = {};
