@@ -13,17 +13,15 @@ object Reglages {
     const val HOLD = 18 // 2 groupes
     const val VOLUME = 20
     const val MOD = 21 // 4 paires
-    const val SOURCE = 25 // 4 paires : ARRET, FM ou RETOUR
+    const val SOURCE = 25 // 4 paires : FM, ARRET ou LFO
     const val STRUCTURE = 29 // 0 = deux boucles de 4 voix, 1 = une boucle des 8
     const val VIBRATO = 30
-    const val NB = 31
+    const val TOTAL_FB = 31 // la sortie remplace le LFO
+    const val NB = 32
 
     const val ARRET = 0f
     const val FM = 0.5f
-    const val RETOUR = 1f // TOTAL FB
-
-    /** Paire qui module la paire [p] quand sa source est FM. */
-    fun modulatrice(p: Int, structure: Float) = if (structure > 0.5f && p % 2 == 0) (p + 3) % 4 else p xor 1
+    const val LFO = 1f
 
     /** Position du bouton PITCH où le groupe n'est pas transposé. */
     const val PITCH_NEUTRE = 0.8f

@@ -14,8 +14,8 @@ constexpr int TAPS = 64;
 
 // Numéros de réglages, identiques dans modele/Reglages.kt
 enum Param { TUNE = 0, SHARP = 8, FAST = 12, PITCH = 16, HOLD = 18, VOLUME = 20,
-             MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, NB = 31 };
-// SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = TOTAL FB (la sortie de l'instrument)
+             MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, TOTAL_FB = 31, NB = 32 };
+// SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = LFO (étape 3), remplacé par la sortie si TOTAL FB est levé
 
 inline float sature(float x) {  // approximation de tanh
     x = std::clamp(x, -3.f, 3.f);
@@ -162,7 +162,7 @@ private:
         const bool grande = lire(STRUCTURE) > 0.5f && (p & 1) == 0;
         q.boucle += lissage * ((fm && !grande ? prof : 0.f) - q.boucle);
         q.grande += lissage * ((fm && grande ? prof : 0.f) - q.grande);
-        q.retour += lissage * ((source >= 0.75f ? prof : 0.f) - q.retour);
+        q.retour += lissage * ((source >= 0.75f && lire(TOTAL_FB) > 0.5f ? prof : 0.f) - q.retour);
     }
 
     void reglerVoix(int v, float force, bool coupe) {

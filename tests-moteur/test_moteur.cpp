@@ -176,6 +176,9 @@ int main() {
         const double pur = spectre(*m);
         m->param(SOURCE, 1);
         rendre(*m, 0.5);
+        verifier(std::fabs(spectre(*m) / pur - 1) < 0.01, "SOURCE LFO sans TOTAL FB : pas de retour", 0);
+        m->param(TOTAL_FB, 1);
+        rendre(*m, 0.5);
         const double retour = spectre(*m);
         verifier(retour < 0.95 * pur, "TOTAL FB change le timbre", retour / pur);
         m->param(SOURCE, 0);
@@ -197,6 +200,7 @@ int main() {
             m->param(SOURCE + p, cas & 2 ? 1.f : 0.5f);
         }
         m->param(STRUCTURE, cas & 1);
+        m->param(TOTAL_FB, 1);
         m->param(HOLD, 1);
         m->param(HOLD + 1, 1);
         for (int v = 0; v < 8; ++v) m->param(TUNE + v, (20.f + 30.f * (cas / 4)) * (v + 1) * (cas & 4 ? 1.013f : 1.f));
@@ -216,6 +220,7 @@ int main() {
         auto m = neuf();
         for (int i = 0; i < 4; ++i) { m->param(SHARP + i, 1); m->param(MOD + i, 0.5f); m->param(SOURCE + i, i < 2 ? 0.5f : 1.f); }
         m->param(VIBRATO, 1);
+        m->param(TOTAL_FB, 1);
         m->param(HOLD, 1);
         m->param(HOLD + 1, 1);
         m->param(VOLUME, 1);

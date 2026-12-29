@@ -23,11 +23,6 @@ class ReglagesTest {
         assertEquals(2f, Reglages.versMoteur(Reglages.PITCH, 1f), 1e-4f)
     }
 
-    @Test fun modulatrices() {
-        assertEquals(listOf(1, 0, 3, 2), (0..3).map { Reglages.modulatrice(it, 0f) })
-        assertEquals(listOf(3, 0, 1, 2), (0..3).map { Reglages.modulatrice(it, 1f) })
-    }
-
     @Test fun reglagesDansLeursLimites() {
         for (i in 0 until Reglages.NB) assert(Reglages.defaut(i) in 0f..1f)
     }

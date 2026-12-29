@@ -5,9 +5,9 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -27,7 +27,7 @@ import java.io.File
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w384dp-h832dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w832dp-h384dp-land-xxhdpi")
 class CaptureTest {
     @get:Rule val ecran = createAndroidComposeRule<ComponentActivity>()
 
@@ -40,22 +40,22 @@ class CaptureTest {
         File("build/captures/$nom.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun ongletFm() {
+    @Test fun leviers() {
         val etat = Etat(null) { _, _ -> }
-        etat[Reglages.SOURCE + 1] = Reglages.FM
-        etat[Reglages.SOURCE + 2] = Reglages.FM
-        etat[Reglages.SOURCE + 3] = Reglages.RETOUR
-        etat[Reglages.MOD + 2] = 0.9f
         ecran.setContent { Instrument(etat, { _, _ -> }, {}, null, FloatArray(8)) }
-        ecran.onNodeWithText("FM").performClick()
-        ecran.onNodeWithContentDescription("SOURCE 1-2 FM").performClick()
+        fun haut(nom: String) = ecran.onNodeWithContentDescription(nom).performTouchInput { click(Offset(centerX, height * 0.4f)) }
+        fun bas(nom: String) = ecran.onNodeWithContentDescription(nom).performTouchInput { click(Offset(centerX, height * 0.95f)) }
+        haut("SOURCE 1-2")
         assertEquals(Reglages.FM, etat[Reglages.SOURCE])
-        capturer("fm-deux-boucles")
-        ecran.onNodeWithContentDescription("STRUCTURE").performClick()
-        ecran.onNodeWithContentDescription("VIBRATO").performClick()
-        assertEquals(1f, etat[Reglages.STRUCTURE])
-        assertEquals(1f, etat[Reglages.VIBRATO])
-        capturer("fm-une-boucle")
+        bas("SOURCE 1-2")
+        assertEquals(Reglages.ARRET, etat[Reglages.SOURCE])
+        bas("SOURCE 1-2")
+        assertEquals(Reglages.LFO, etat[Reglages.SOURCE])
+        for ((nom, i) in listOf("STRUCTURE" to Reglages.STRUCTURE, "TOTAL FB" to Reglages.TOTAL_FB, "VIBRATO" to Reglages.VIBRATO, "FAST 7-8" to Reglages.FAST + 3)) {
+            haut(nom)
+            assertEquals(nom, 1f, etat[i])
+        }
+        capturer("leviers")
     }
 
     @Test fun gestes() {
@@ -72,9 +72,9 @@ class CaptureTest {
 
         // Deux doigts sur deux capteurs, puis glissé de l'un vers un troisième
         ecran.onRoot().performTouchInput {
-            down(0, Offset(width * 0.12f, height * 0.72f))
-            down(1, Offset(width * 0.88f, height * 0.95f))
-            moveTo(0, Offset(width * 0.38f, height * 0.72f))
+            down(0, Offset(width * 0.08f, height * 0.8f))
+            down(1, Offset(width * 0.95f, height * 0.9f))
+            moveTo(0, Offset(width * 0.19f, height * 0.8f))
             up(0)
             up(1)
         }
@@ -90,7 +90,7 @@ class CaptureTest {
         assertTrue(etat[Reglages.TUNE] > avant)
         ecran.onNodeWithContentDescription("FAST 1-2").performClick()
         assertEquals(1f, etat[Reglages.FAST])
-        ecran.onNodeWithText("Couper").performClick()
+        ecran.onNodeWithContentDescription("COUPER").performClick()
         assertEquals(1, coupe)
         assertEquals(0f, etat[Reglages.HOLD + 1])
     }

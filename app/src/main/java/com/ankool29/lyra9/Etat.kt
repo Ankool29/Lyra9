@@ -10,8 +10,12 @@ class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, F
         mutableFloatStateOf(lireMemoire(i).takeIf { it in 0f..1f } ?: Reglages.defaut(i))
     }
 
-    private fun lireMemoire(i: Int) =
-        memoire?.getFloat("r$i", Float.NaN) ?: Float.NaN
+    private fun lireMemoire(i: Int): Float {
+        val x = memoire?.getFloat("r$i", Float.NaN) ?: return Float.NaN
+        // Avant la façade paysage, TOTAL FB était une position de SOURCE : on garde le même son
+        if (i == Reglages.TOTAL_FB && x.isNaN()) return if ((0 until 4).any { lireMemoire(Reglages.SOURCE + it) == Reglages.LFO }) 1f else x
+        return x
+    }
 
     operator fun get(i: Int) = valeurs[i].floatValue
 
