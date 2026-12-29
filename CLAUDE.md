@@ -4,7 +4,7 @@ Synthé de drones Android inspiré du Lyra-8 de SOMA, pour l'usage personnel de 
 Il n'a que son téléphone (Samsung Galaxy S25 Ultra) : tout est construit par GitHub Actions.
 
 ## Technique
-- Moteur C++ dans `app/src/main/cpp/moteur.h` (sans dépendance), sortie Oboe et JNI dans `jni.cpp`.
+- Moteur C++ dans `app/src/main/cpp/moteur.h` (voix, FM) et `effets.h` (LFO, delay, distorsion), sans dépendance ; sortie Oboe et JNI dans `jni.cpp`.
   Fil audio : aucun verrou, aucune allocation. Suréchantillonnage x4.
 - Interface Kotlin + Compose, en paysage : `ui/Instrument.kt` (façade), `ui/Commandes.kt` (boutons), `ui/Capteurs.kt`.
 - `modele/Reglages.kt` : réglages 0..1, conversions et numéros, identiques à l'enum Param de `moteur.h`.

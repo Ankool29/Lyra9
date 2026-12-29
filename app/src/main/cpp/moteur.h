@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "effets.h"
+
 namespace lyra {
 
 constexpr int VOIX = 8;
@@ -14,8 +16,11 @@ constexpr int TAPS = 64;
 
 // Numéros de réglages, identiques dans modele/Reglages.kt
 enum Param { TUNE = 0, SHARP = 8, FAST = 12, PITCH = 16, HOLD = 18, VOLUME = 20,
-             MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, TOTAL_FB = 31, NB = 32 };
-// SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = LFO (étape 3), remplacé par la sortie si TOTAL FB est levé
+             MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, TOTAL_FB = 31,
+             FREQ_A = 32, FREQ_B = 33, ET = 34, LINK = 35,  // Hz ; ET : 1 = AND, 0 = OR
+             TIME = 36, DMOD = 38, SELF = 40, TRIANGLE = 41, DFB = 42, DMIX = 43,  // TIME en secondes
+             DRIVE = 44, XMIX = 45, NB = 46 };
+// SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = LFO, remplacé par la sortie si TOTAL FB est levé
 
 inline float sature(float x) {  // approximation de tanh
     x = std::clamp(x, -3.f, 3.f);
@@ -49,6 +54,7 @@ public:
         if (force > 0.f) pic[v].store(force);
     }
     void couper() { coupure.store(true); }
+    float niveauLfo() const { return vueLfo.load(std::memory_order_relaxed); }
     float niveauVoix(int v) const { return niveau[v].load(std::memory_order_relaxed); }
 
     void rendre(float* out, int n, float fs) {
@@ -62,7 +68,10 @@ public:
         }
         for (int i = 0; i < n; ++i) {
             const bool coupe = resteCoupure > 0;
-            if (coupe) --resteCoupure;
+            if (coupe && --resteCoupure == 0)
+                for (Ligne& d : lignes) d.vider();
+            gainCoupe += (coupe ? coefCoupe : lissage) * ((coupe ? 0.f : 1.f) - gainCoupe);
+            lfo.avancer(lire(FREQ_A), lire(FREQ_B), lire(ET) > 0.5f, lire(LINK) > 0.5f, fs);
             volume += lissage * (lire(VOLUME) - volume);
             for (int v = 0; v < VOIX; ++v) reglerVoix(v, force[v], coupe);
             for (int p = 0; p < VOIX / 2; ++p) reglerPaire(p);
@@ -71,7 +80,7 @@ public:
                 float deltaInc[VOIX / 2];
                 for (int p = 0; p < VOIX / 2; ++p) {
                     const Paire& q = paires[p];
-                    deltaInc[p] = q.boucle * paires[p ^ 1].filtre + q.grande * paires[(p + 3) & 3].filtre + q.retour * sortie;
+                    deltaInc[p] = q.boucle * paires[p ^ 1].filtre + q.grande * paires[(p + 3) & 3].filtre + q.retour * sortie + q.lfo * lfo.voix;
                 }
                 float s = 0.f;
                 for (int p = 0; p < VOIX / 2; ++p) {
@@ -92,11 +101,13 @@ public:
             doux += coefDoux * (y - doux);
             const float h = doux - continu;
             continu += coefContinu * h;
-            sortie = sature(h * 1.4f);  // TOTAL FB : pris avant VOLUME, pour que VOLUME ne change pas le timbre
-            const float s = sature(h * volume * 1.4f);
+            const float z = distordre(retarder(h * 1.4f, fs) * gainCoupe, fs);
+            sortie = sature(z);  // TOTAL FB : pris avant VOLUME, pour que VOLUME ne change pas le timbre
+            const float s = sature(z * volume);
             out[2 * i] = out[2 * i + 1] = s;
         }
         for (int v = 0; v < VOIX; ++v) niveau[v].store(voix[v].env, std::memory_order_relaxed);
+        vueLfo.store(lfo.voix, std::memory_order_relaxed);
     }
 
 private:
@@ -111,7 +122,7 @@ private:
     struct Paire {
         float brut = 0.f, continu = 0.f;
         float filtre = 0.f;                             // son de la paire, environ -1..1
-        float boucle = 0.f, grande = 0.f, retour = 0.f;  // profondeurs, en pas de phase
+        float boucle = 0.f, grande = 0.f, retour = 0.f, lfo = 0.f;  // profondeurs, en pas de phase
     };
 
     float lire(int i) const { return params[i].load(std::memory_order_relaxed); }
@@ -122,6 +133,32 @@ private:
     }
 
     static float coef(float secondes, float fs) { return 1.f - std::exp(-1.f / (secondes * fs)); }
+
+    float retarder(float sec, float fs) {
+        for (int k = 0; k < 2; ++k) {
+            const float t = std::max(lire(TIME + k), 0.002f);
+            if (temps[k] <= 0.f) temps[k] = t;
+            temps[k] += 0.25f * lissage * (t - temps[k]);
+            const float m = lire(DMOD + k);
+            const float source = lire(SELF) > 0.5f ? 1.5f * sature(5.f * lignes[k].sortie) : lire(TRIANGLE) > 0.5f ? lfo.triangle : lfo.carre;
+            modDelay[k] += lissage * (2.f * m * m - modDelay[k]);
+            const float brut = lignes[k].lire(temps[k] * std::exp2(-modDelay[k] * std::clamp(source, -1.5f, 1.5f)), fs);
+            lignes[k].sortie = lignes[k].filtrer(brut, fs);
+        }
+        retourDelay += lissage * (1.95f * lire(DFB) - retourDelay);
+        mixDelay += lissage * (lire(DMIX) - mixDelay);
+        // Chaque ligne nourrit l'autre. Un souffle infime permet à la boucle de démarrer seule.
+        for (int k = 0; k < 2; ++k)
+            lignes[k].ecrire(gainCoupe * sature(sec + retourDelay * lignes[1 - k].sortie + 1e-4f * hasard()));
+        return sec * (1.f - mixDelay) + 0.7f * (lignes[0].sortie + lignes[1].sortie) * mixDelay;
+    }
+
+    float distordre(float x, float fs) {
+        drive += lissage * (lire(DRIVE) - drive);
+        mixDisto += lissage * (lire(XMIX) - mixDisto);
+        const float y = disto.traiter(x, drive, fs);
+        return x + mixDisto * (y - x);
+    }
 
     void preparer(float fs) {
         fsActuel = fs;
@@ -162,6 +199,7 @@ private:
         const bool grande = lire(STRUCTURE) > 0.5f && (p & 1) == 0;
         q.boucle += lissage * ((fm && !grande ? prof : 0.f) - q.boucle);
         q.grande += lissage * ((fm && grande ? prof : 0.f) - q.grande);
+        q.lfo += lissage * ((source >= 0.75f && lire(TOTAL_FB) <= 0.5f ? prof : 0.f) - q.lfo);
         q.retour += lissage * ((source >= 0.75f && lire(TOTAL_FB) > 0.5f ? prof : 0.f) - q.retour);
     }
 
@@ -224,6 +262,11 @@ private:
     std::atomic<float> params[NB], contact[VOIX], pic[VOIX], niveau[VOIX];
     std::atomic<bool> coupure{false};
     Voix voix[VOIX];
+    HyperLfo lfo;
+    Ligne lignes[2];
+    Distorsion disto;
+    float temps[2] = {}, modDelay[2] = {}, retourDelay = 0.f, mixDelay = 0.f, drive = 0.f, mixDisto = 0.f, gainCoupe = 1.f;
+    std::atomic<float> vueLfo{0.f};
     Paire paires[VOIX / 2];
     float coefMod = 0.f, coefLiaison = 0.f, vibrato = 0.f, sortie = 0.f;
     float fsActuel = 0.f, lissage = 0.f, coefDoux = 0.f, coefContinu = 0.f;

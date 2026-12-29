@@ -2,14 +2,14 @@
 
 1. 8 voix, capteurs, TUNE, SHARP, FAST, PITCH, HOLD (testée et validée)
 2. FM croisée, TOTAL FB, vibrato (écrite ; retours sur le dosage attendus)
-3. Hyper LFO, double delay, distorsion
+3. Hyper LFO, double delay, distorsion (écrite, à tester sur le téléphone)
 4. Imperfections analogiques (souffle, fuites entre voix, dérive), à comparer à l'oreille avec des démos
 5. Presets et export WAV
 
 Écran (demande de l'utilisateur, 29/12/2026) : paysage, une seule façade avec toutes les commandes de la machine, mêmes noms et mêmes sens de leviers.
 En haut HYPER LFO, MOD DELAY, DISTORTION ; au milieu les voix ; en bas les 8 capteurs. Ajouts hors machine : COUPER, note sous TUNE.
-Les commandes de l'étape 3 sont déjà dessinées, grisées (`Eteint`) : les brancher dans `ui/Instrument.kt`.
-SOURCE sur LFO ne fait rien tant que TOTAL FB est baissé : le LFO arrive à l'étape 3.
+COUPER remet HOLD à zéro, vide le delay et ramène FB sous le seuil d'auto-oscillation.
+Choix à valider à l'oreille : LFO 0,1 à 160 Hz, delay 8 ms à 1,45 s, auto-oscillation vers FB 51 %, LINK de A vers B.
 
 ## Faits retenus (manuel V2.1, FAQ de SOMA, essai Sound On Sound)
 - Oscillateurs : HEF4093 en trigger de Schmitt, sortie triangle ; SHARP va du triangle au carré.

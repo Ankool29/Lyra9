@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -38,17 +38,29 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ankool29.lyra9.Etat
 import com.ankool29.lyra9.modele.Reglages
+import com.ankool29.lyra9.modele.Reglages.DFB
+import com.ankool29.lyra9.modele.Reglages.DMIX
+import com.ankool29.lyra9.modele.Reglages.DMOD
+import com.ankool29.lyra9.modele.Reglages.DRIVE
+import com.ankool29.lyra9.modele.Reglages.ET
 import com.ankool29.lyra9.modele.Reglages.FAST
+import com.ankool29.lyra9.modele.Reglages.FREQ_A
+import com.ankool29.lyra9.modele.Reglages.FREQ_B
 import com.ankool29.lyra9.modele.Reglages.HOLD
+import com.ankool29.lyra9.modele.Reglages.LINK
 import com.ankool29.lyra9.modele.Reglages.MOD
 import com.ankool29.lyra9.modele.Reglages.PITCH
+import com.ankool29.lyra9.modele.Reglages.SELF
 import com.ankool29.lyra9.modele.Reglages.SHARP
 import com.ankool29.lyra9.modele.Reglages.SOURCE
 import com.ankool29.lyra9.modele.Reglages.STRUCTURE
+import com.ankool29.lyra9.modele.Reglages.TIME
 import com.ankool29.lyra9.modele.Reglages.TOTAL_FB
+import com.ankool29.lyra9.modele.Reglages.TRIANGLE
 import com.ankool29.lyra9.modele.Reglages.TUNE
 import com.ankool29.lyra9.modele.Reglages.VIBRATO
 import com.ankool29.lyra9.modele.Reglages.VOLUME
+import com.ankool29.lyra9.modele.Reglages.XMIX
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -69,13 +81,16 @@ fun Instrument(
 ) {
     val courants = remember { figes ?: FloatArray(8) }
     val image = remember { mutableLongStateOf(0L) }
+    val imageLfo = remember { mutableFloatStateOf(0f) }
     if (niveaux != null) LaunchedEffect(Unit) {
-        val lus = FloatArray(8)
+        val lus = FloatArray(9) // 8 voix, puis le LFO
         while (true) withFrameNanos { t ->
             niveaux(lus)
+            // Le voyant a son propre état : son clignotement ne redessine pas les capteurs
+            if (abs(lus[8] - imageLfo.floatValue) > 0.05f) imageLfo.floatValue = lus[8]
             // On ne redessine que si quelque chose a bougé
             if ((0 until 8).any { abs(lus[it] - courants[it]) > 0.002f || (lus[it] == 0f && courants[it] != 0f) }) {
-                lus.copyInto(courants)
+                lus.copyInto(courants, 0, 0, 8)
                 image.longValue = t
             }
         }
@@ -87,30 +102,39 @@ fun Instrument(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            val eteint = Modifier.alpha(0.4f)
-            Section("HYPER LFO · étape 3", 4f, eteint) {
-                RotatifEteint("FREQ A", Modifier.weight(1f), HAUT)
-                RotatifEteint("FREQ B", Modifier.weight(1f), HAUT)
-                LevierEteint("MODE", listOf("AND", "OR"), Modifier.weight(1f), HAUT)
-                LevierEteint("LINK", listOf("oui", "non"), Modifier.weight(1f), HAUT)
+            @Composable
+            fun RowScope.bouton(i: Int, nom: String, titre: String, texte: String = pourcent(etat[i]), course: Dp = 200.dp) = Rotatif(
+                nom, titre, etat[i], texte, Clair, { etat[i] = it }, Reglages.defaut(i), Modifier.weight(1f), HAUT, course,
+            )
+            // Levier dont la position haute vaut 1
+            @Composable
+            fun RowScope.levier(i: Int, nom: String, titre: String, haut: String, bas: String, repos: Int = -1) = Levier(
+                nom, titre, listOf(haut, bas), if (etat[i] > 0.5f) 0 else 1, Clair, { etat[i] = if (it == 0) 1f else 0f }, Modifier.weight(1f), HAUT, repos,
+            )
+            Section("HYPER LFO", 4f, Modifier, voyant = { imageLfo.floatValue }) {
+                bouton(FREQ_A, "FREQ A", "FREQ A", Reglages.texteLfo(etat[FREQ_A]), 300.dp)
+                bouton(FREQ_B, "FREQ B", "FREQ B", Reglages.texteLfo(etat[FREQ_B]), 300.dp)
+                levier(ET, "MODE", "MODE", "AND", "OR")
+                levier(LINK, "LINK", "LINK", "oui", "non")
             }
-            Section("MOD DELAY · étape 3", 8f, eteint) {
-                RotatifEteint("TIME 1", Modifier.weight(1f), HAUT)
-                RotatifEteint("MOD 1", Modifier.weight(1f), HAUT)
-                RotatifEteint("TIME 2", Modifier.weight(1f), HAUT)
-                RotatifEteint("MOD 2", Modifier.weight(1f), HAUT)
-                LevierEteint("SOURCE", listOf("SELF", "LFO"), Modifier.weight(1f), HAUT)
-                LevierEteint("ONDE", listOf("TRI", "SQR"), Modifier.weight(1f), HAUT)
-                RotatifEteint("FB", Modifier.weight(1f), HAUT)
-                RotatifEteint("MIX", Modifier.weight(1f), HAUT)
+            Section("MOD DELAY", 8f, Modifier) {
+                bouton(TIME, "TIME 1", "TIME 1", Reglages.texteTemps(etat[TIME]), 300.dp)
+                bouton(DMOD, "MOD DELAY 1", "MOD 1")
+                bouton(TIME + 1, "TIME 2", "TIME 2", Reglages.texteTemps(etat[TIME + 1]), 300.dp)
+                bouton(DMOD + 1, "MOD DELAY 2", "MOD 2")
+                levier(SELF, "SOURCE DELAY", "SOURCE", "SELF", "LFO")
+                levier(TRIANGLE, "ONDE", "ONDE", "TRI", "SQR")
+                bouton(DFB, "FB", "FB")
+                bouton(DMIX, "MIX DELAY", "MIX")
             }
             Section("DISTORTION", 4f, Modifier) {
-                RotatifEteint("DRIVE", eteint.weight(1f), HAUT)
-                RotatifEteint("MIX", eteint.weight(1f), HAUT)
+                bouton(DRIVE, "DRIVE", "DRIVE")
+                bouton(XMIX, "MIX DISTORTION", "MIX")
                 Rotatif("VOLUME", "VOL", etat[VOLUME], pourcent(etat[VOLUME]), Clair, { etat[VOLUME] = it }, Reglages.defaut(VOLUME), Modifier.weight(1f), HAUT)
                 BoutonCouper(Modifier.weight(1f), HAUT) {
                     etat[HOLD] = 0f
                     etat[HOLD + 1] = 0f
+                    if (etat[DFB] > Reglages.FB_CALME) etat[DFB] = Reglages.FB_CALME
                     couper()
                 }
             }
@@ -131,12 +155,18 @@ fun Instrument(
 }
 
 @Composable
-private fun RowScope.Section(titre: String, poids: Float, modifier: Modifier, contenu: @Composable RowScope.() -> Unit) {
+private fun RowScope.Section(titre: String, poids: Float, modifier: Modifier, voyant: (() -> Float)? = null, contenu: @Composable RowScope.() -> Unit) {
     Column(
         modifier.weight(poids).drawBehind { cadre(Trait) }.padding(horizontal = 3.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Legende(titre, Clair, gras = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Legende(titre, Clair, gras = true)
+            if (voyant != null) Canvas(Modifier.padding(start = 6.dp).size(8.dp)) {
+                drawCircle(Color(0xFF26402B))
+                drawCircle(Color(0xFF7CE38B), alpha = ((voyant() + 1f) / 2f).coerceIn(0f, 1f))
+            }
+        }
         Row(Modifier.fillMaxWidth(), content = contenu)
     }
 }

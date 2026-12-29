@@ -23,6 +23,13 @@ class ReglagesTest {
         assertEquals(2f, Reglages.versMoteur(Reglages.PITCH, 1f), 1e-4f)
     }
 
+    @Test fun lfoEtDelay() {
+        assertEquals("0.1 Hz", Reglages.texteLfo(0f))
+        assertEquals("160 Hz", Reglages.texteLfo(1f))
+        assertEquals("8 ms", Reglages.texteTemps(0f))
+        assertEquals(1.448f, Reglages.versMoteur(Reglages.TIME, 1f), 0.01f)
+    }
+
     @Test fun reglagesDansLeursLimites() {
         for (i in 0 until Reglages.NB) assert(Reglages.defaut(i) in 0f..1f)
     }

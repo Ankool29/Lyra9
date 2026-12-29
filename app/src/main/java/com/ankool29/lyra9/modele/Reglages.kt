@@ -17,7 +17,28 @@ object Reglages {
     const val STRUCTURE = 29 // 0 = deux boucles de 4 voix, 1 = une boucle des 8
     const val VIBRATO = 30
     const val TOTAL_FB = 31 // la sortie remplace le LFO
-    const val NB = 32
+    const val FREQ_A = 32
+    const val FREQ_B = 33
+    const val ET = 34 // 1 = AND, 0 = OR
+    const val LINK = 35
+    const val TIME = 36 // 2 lignes
+    const val DMOD = 38 // 2 lignes
+    const val SELF = 40 // 1 = SELF, 0 = LFO
+    const val TRIANGLE = 41 // 1 = triangle, 0 = carré
+    const val DFB = 42
+    const val DMIX = 43
+    const val DRIVE = 44
+    const val XMIX = 45
+    const val NB = 46
+
+    /** Au-delà, le delay sonne tout seul : COUPER ramène FB ici. */
+    const val FB_CALME = 0.45f
+
+    /** Hyper LFO : de 0,1 à 160 Hz. */
+    fun hertzLfo(x: Float) = 0.1f * 1600f.pow(x)
+
+    /** Delay : de 8 ms à 1,45 s. */
+    fun secondes(x: Float) = 0.008f * 2f.pow(7.5f * x)
 
     const val ARRET = 0f
     const val FM = 0.5f
@@ -40,6 +61,8 @@ object Reglages {
         in TUNE until SHARP -> hertz(midi(i, x))
         in PITCH until HOLD -> 2f.pow(octaves(x))
         VOLUME -> x * x
+        FREQ_A, FREQ_B -> hertzLfo(x)
+        TIME, TIME + 1 -> secondes(x)
         else -> x
     }
 
@@ -52,6 +75,15 @@ object Reglages {
         in PITCH until HOLD -> PITCH_NEUTRE
         VOLUME -> 0.8f
         in MOD until SOURCE -> 0.35f
+        FREQ_A -> 0.35f
+        FREQ_B -> 0.45f
+        TIME -> 0.55f
+        TIME + 1 -> 0.7f
+        DMOD, DMOD + 1 -> 0.1f
+        TRIANGLE -> 1f
+        DFB -> 0.35f
+        DMIX -> 0.3f
+        DRIVE -> 0.3f
         else -> 0f
     }
 
@@ -66,6 +98,13 @@ object Reglages {
         val nom = notes[n.mod(12)] + (Math.floorDiv(n, 12) - 1)
         return if (ecart == 0) nom else nom + (if (ecart > 0) " +" else " −") + abs(ecart)
     }
+
+    fun texteLfo(x: Float): String {
+        val hz = hertzLfo(x)
+        return if (hz < 10f) "${(hz * 100).roundToInt() / 100f} Hz" else "${hz.roundToInt()} Hz"
+    }
+
+    fun texteTemps(x: Float) = "${(secondes(x) * 1000).roundToInt()} ms"
 
     fun texteDemiTons(pitch: Float): String {
         val dt = (octaves(pitch) * 120).roundToInt() / 10f

@@ -86,8 +86,9 @@ JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_param(JNIEnv*, jobject, ji
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_capteur(JNIEnv*, jobject, jint v, jfloat f) { gMoteur.capteur(v, f); }
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_couper(JNIEnv*, jobject) { gMoteur.couper(); }
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_niveaux(JNIEnv* env, jobject, jfloatArray t) {
-    float n[lyra::VOIX];
+    float n[lyra::VOIX + 1];
     for (int v = 0; v < lyra::VOIX; ++v) n[v] = gMoteur.niveauVoix(v);
-    env->SetFloatArrayRegion(t, 0, lyra::VOIX, n);
+    n[lyra::VOIX] = gMoteur.niveauLfo();
+    env->SetFloatArrayRegion(t, 0, lyra::VOIX + 1, n);
 }
 }

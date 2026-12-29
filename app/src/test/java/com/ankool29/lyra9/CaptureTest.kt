@@ -51,7 +51,8 @@ class CaptureTest {
         assertEquals(Reglages.ARRET, etat[Reglages.SOURCE])
         bas("SOURCE 1-2")
         assertEquals(Reglages.LFO, etat[Reglages.SOURCE])
-        for ((nom, i) in listOf("STRUCTURE" to Reglages.STRUCTURE, "TOTAL FB" to Reglages.TOTAL_FB, "VIBRATO" to Reglages.VIBRATO, "FAST 7-8" to Reglages.FAST + 3)) {
+        for ((nom, i) in listOf("STRUCTURE" to Reglages.STRUCTURE, "TOTAL FB" to Reglages.TOTAL_FB, "VIBRATO" to Reglages.VIBRATO, "FAST 7-8" to Reglages.FAST + 3,
+            "MODE" to Reglages.ET, "LINK" to Reglages.LINK, "SOURCE DELAY" to Reglages.SELF)) {
             haut(nom)
             assertEquals(nom, 1f, etat[i])
         }
@@ -64,6 +65,7 @@ class CaptureTest {
         val etat = Etat(null) { _, _ -> }
         etat[Reglages.HOLD + 1] = 0.6f
         etat[Reglages.FAST + 2] = 1f
+        etat[Reglages.DFB] = 0.8f
         ecran.setContent {
             Instrument(etat, { v, f -> envois += v to f }, { coupe++ }, null, floatArrayOf(1f, .7f, .4f, .1f, 0f, .5f, .9f, .2f))
         }
@@ -92,6 +94,7 @@ class CaptureTest {
         assertEquals(1f, etat[Reglages.FAST])
         ecran.onNodeWithContentDescription("COUPER").performClick()
         assertEquals(1, coupe)
+        assertEquals(Reglages.FB_CALME, etat[Reglages.DFB])
         assertEquals(0f, etat[Reglages.HOLD + 1])
     }
 }

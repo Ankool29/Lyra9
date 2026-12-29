@@ -194,22 +194,6 @@ private fun DessinLevier(positions: List<String>, choix: Int, couleur: Color, ha
     }
 }
 
-/** Potentiomètre dessiné mais pas encore branché. */
-@Composable
-internal fun RotatifEteint(titre: String, modifier: Modifier, taille: Dp) =
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Legende(titre)
-        Canvas(Modifier.size(taille)) { potentiometre(0f, Trait) }
-    }
-
-/** Levier dessiné mais pas encore branché. */
-@Composable
-internal fun LevierEteint(titre: String, positions: List<String>, modifier: Modifier, hauteur: Dp) =
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Legende(titre)
-        DessinLevier(positions, 1, Gris, hauteur)
-    }
-
 internal fun DrawScope.cadre(couleur: Color) = drawRoundRect(
     couleur, Offset.Zero, Size(size.width, size.height), CornerRadius(8.dp.toPx()),
     style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
