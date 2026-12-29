@@ -29,6 +29,11 @@ public:
         }
     }
 
+    int frequence() {
+        std::lock_guard<std::mutex> l(verrou);
+        return flux ? flux->getSampleRate() : 0;
+    }
+
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream* s, void* d, int32_t n) override {
         gMoteur.rendre(static_cast<float*>(d), n, (float)s->getSampleRate());
         if (reglage) reglage->tune();
@@ -85,6 +90,15 @@ JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_arreter(JNIEnv*, jobject) 
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_param(JNIEnv*, jobject, jint i, jfloat x) { gMoteur.param(i, x); }
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_capteur(JNIEnv*, jobject, jint v, jfloat f) { gMoteur.capteur(v, f); }
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_couper(JNIEnv*, jobject) { gMoteur.couper(); }
+JNIEXPORT jint JNICALL Java_com_ankool29_lyra9_Moteur_frequence(JNIEnv*, jobject) { return gSortie.frequence(); }
+JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_enregistrer(JNIEnv*, jobject, jboolean oui) { gMoteur.enregistrer(oui); }
+JNIEXPORT jboolean JNICALL Java_com_ankool29_lyra9_Moteur_aDeborde(JNIEnv*, jobject) { return gMoteur.aDeborde(); }
+JNIEXPORT jint JNICALL Java_com_ankool29_lyra9_Moteur_lireEnregistrement(JNIEnv* env, jobject, jfloatArray t) {
+    float b[4096];
+    const int n = gMoteur.lireEnregistrement(b, std::min<int>(4096, env->GetArrayLength(t)));
+    env->SetFloatArrayRegion(t, 0, n, b);
+    return n;
+}
 JNIEXPORT void JNICALL Java_com_ankool29_lyra9_Moteur_niveaux(JNIEnv* env, jobject, jfloatArray t) {
     float n[lyra::VOIX + 1];
     for (int v = 0; v < lyra::VOIX; ++v) n[v] = gMoteur.niveauVoix(v);

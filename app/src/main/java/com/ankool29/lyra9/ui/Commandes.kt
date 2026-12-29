@@ -41,7 +41,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal val Fond = Color(0xFF1C1B20)
-internal val Panneau = Color(0xFF2A2930)
+internal val Facade = Color(0xFF2A2930)
 internal val Trait = Color(0xFF55525C)
 internal val Clair = Color(0xFFEDEAE4)
 internal val Gris = Color(0xFFB9B5BE)

@@ -393,6 +393,21 @@ int main() {
         verifier(pire < 10, "dérive maximale, centièmes", pire);
         verifier(maxi - mini > 0.5, "la hauteur vit", maxi - mini);
     }
+    {   // enregistrement : identique à la sortie, sans trou
+        auto m = neuf();
+        m->capteur(0, 1);
+        rendre(*m, 0.1);
+        m->enregistrer(true);
+        std::vector<float> joue, lu, b(4096);
+        for (int k = 0; k < 80; ++k) {
+            auto a = rendre(*m, 0.25);
+            joue.insert(joue.end(), a.begin(), a.end());
+            for (int n; (n = m->lireEnregistrement(b.data(), 4096)) > 0;) lu.insert(lu.end(), b.begin(), b.begin() + n);
+        }
+        verifier(lu == joue && !m->aDeborde(), "enregistrement fidèle", lu.size());
+        rendre(*m, 8);
+        verifier(m->aDeborde(), "débordement signalé", 0);
+    }
     {   // tout à fond : ni saturation numérique, ni valeur folle, et coût
         auto m = neuf();
         for (int i = 0; i < 4; ++i) { m->param(SHARP + i, 1); m->param(MOD + i, 0.5f); m->param(SOURCE + i, i < 2 ? 0.5f : 1.f); }

@@ -3,6 +3,7 @@ package com.ankool29.lyra9
 import android.content.SharedPreferences
 import androidx.compose.runtime.mutableFloatStateOf
 import com.ankool29.lyra9.modele.Reglages
+import kotlin.math.abs
 
 /** Réglages affichés à l'écran, envoyés au moteur et gardés d'une fois sur l'autre. */
 class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, Float) -> Unit) {
@@ -25,6 +26,15 @@ class Etat(private val memoire: SharedPreferences?, private val envoyer: (Int, F
     }
 
     fun toutEnvoyer() = valeurs.forEachIndexed { i, v -> envoyer(i, Reglages.versMoteur(i, v.floatValue)) }
+
+    fun copie() = FloatArray(Reglages.NB) { valeurs[it].floatValue }
+
+    /** Applique un preset. VOLUME n'en fait pas partie : pas de saut de niveau. */
+    fun appliquer(v: FloatArray) {
+        for (i in 0 until Reglages.NB) if (i != Reglages.VOLUME) this[i] = v[i]
+    }
+
+    fun pareilQue(v: FloatArray) = (0 until Reglages.NB).all { it == Reglages.VOLUME || abs(valeurs[it].floatValue - v[it]) < 1e-4f }
 
     fun enregistrer() {
         memoire?.edit()?.apply { valeurs.forEachIndexed { i, v -> putFloat("r$i", v.floatValue) } }?.apply()

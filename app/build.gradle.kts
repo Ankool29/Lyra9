@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ankool29.lyra9"
-        minSdk = 28
+        minSdk = 29
         targetSdk = 35
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = "0.1.$versionCode"

@@ -2,8 +2,8 @@ package com.ankool29.lyra9.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -22,21 +22,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ankool29.lyra9.Etat
+import com.ankool29.lyra9.Presets
+import com.ankool29.lyra9.VueRec
 import com.ankool29.lyra9.modele.Reglages
 import com.ankool29.lyra9.modele.Reglages.ANALOG
 import com.ankool29.lyra9.modele.Reglages.DFB
@@ -77,7 +77,7 @@ private fun pourcent(x: Float) = "${(x * 100).roundToInt()} %"
  */
 @Composable
 fun Instrument(
-    etat: Etat, toucher: (Int, Float) -> Unit, couper: () -> Unit,
+    etat: Etat, presets: Presets, rec: VueRec, toucher: (Int, Float) -> Unit, couper: () -> Unit,
     niveaux: ((FloatArray) -> Unit)?, figes: FloatArray? = null,
 ) {
     val courants = remember { figes ?: FloatArray(8) }
@@ -97,11 +97,19 @@ fun Instrument(
         }
     }
 
+    var panneau by remember { mutableStateOf(Panneau.AUCUN) }
+    Box(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Panneau, Fond)))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Facade, Fond)))
             .windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        Barre(presets, rec, { panneau = it }) {
+            etat[HOLD] = 0f
+            etat[HOLD + 1] = 0f
+            if (etat[DFB] > Reglages.FB_CALME) etat[DFB] = Reglages.FB_CALME
+            couper()
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             @Composable
             fun RowScope.bouton(i: Int, nom: String, titre: String, texte: String = pourcent(etat[i]), course: Dp = 200.dp) = Rotatif(
@@ -128,17 +136,11 @@ fun Instrument(
                 bouton(DFB, "FB", "FB")
                 bouton(DMIX, "MIX DELAY", "MIX")
             }
-            Section("DISTORTION", 5f, Modifier) {
+            Section("DISTORTION", 4f, Modifier) {
                 bouton(DRIVE, "DRIVE", "DRIVE")
                 bouton(XMIX, "MIX DISTORTION", "MIX")
                 Rotatif("VOLUME", "VOL", etat[VOLUME], pourcent(etat[VOLUME]), Clair, { etat[VOLUME] = it }, Reglages.defaut(VOLUME), Modifier.weight(1f), HAUT)
                 bouton(ANALOG, "ANALOG", "ANALOG")
-                BoutonCouper(Modifier.weight(1f), HAUT) {
-                    etat[HOLD] = 0f
-                    etat[HOLD + 1] = 0f
-                    if (etat[DFB] > Reglages.FB_CALME) etat[DFB] = Reglages.FB_CALME
-                    couper()
-                }
             }
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -153,6 +155,12 @@ fun Instrument(
             Groupe(etat, 1, Bleu, Modifier.weight(1f))
         }
         Capteurs(courants, { image.longValue }, toucher, Modifier.fillMaxWidth().weight(1f))
+    }
+    when (panneau) {
+        Panneau.LISTE -> PanneauPresets(presets) { panneau = Panneau.AUCUN }
+        Panneau.ENREGISTRER -> PanneauEnregistrer(presets) { panneau = Panneau.AUCUN }
+        Panneau.AUCUN -> if (rec.message != null) PanneauRec(rec)
+    }
     }
 }
 
@@ -222,30 +230,3 @@ private fun RowScope.Accord(etat: Etat, v: Int, octaves: Float, couleur: Color) 
     "TUNE ${v + 1}", "TUNE ${v + 1}", etat[TUNE + v], Reglages.texteNote(Reglages.midi(v, etat[TUNE + v]) + 12f * octaves), couleur,
     { etat[TUNE + v] = it }, Reglages.defaut(TUNE + v), Modifier.weight(1f), ACCORD, course = 500.dp, texteFixe = true,
 )
-
-/** Poussoir : coupe tout le son et remet HOLD à zéro. */
-@Composable
-private fun BoutonCouper(modifier: Modifier, taille: Dp, action: () -> Unit) {
-    Column(
-        modifier.semantics { contentDescription = "COUPER" }.clickable(onClick = action),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Legende("COUPER")
-        Canvas(Modifier.size(taille)) {
-            val r = size.minDimension / 2
-            drawCircle(Brush.verticalGradient(listOf(Color(0xFF4B4951), Color(0xFF121115))), r * 0.8f)
-            drawCircle(Color(0xFFB5452F), r * 0.62f)
-            val u = r / 20f
-            fun o(x: Float, y: Float) = Offset(center.x + x * u, center.y + y * u)
-            drawPath(
-                Path().apply {
-                    val pts = listOf(o(-8f, -2.5f), o(-5f, -2.5f), o(-1f, -6f), o(-1f, 6f), o(-5f, 2.5f), o(-8f, 2.5f))
-                    moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) }; close()
-                },
-                Clair,
-            )
-            drawLine(Clair, o(2f, -3f), o(8f, 3f), 1.8f * u, StrokeCap.Round)
-            drawLine(Clair, o(8f, -3f), o(2f, 3f), 1.8f * u, StrokeCap.Round)
-        }
-    }
-}

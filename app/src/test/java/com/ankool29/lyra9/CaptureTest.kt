@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -31,6 +32,8 @@ import java.io.File
 class CaptureTest {
     @get:Rule val ecran = createAndroidComposeRule<ComponentActivity>()
 
+    private fun presets(etat: Etat) = Presets(File("build/tmp-presets").apply { deleteRecursively(); mkdirs() }, etat, null)
+
     private fun capturer(nom: String) {
         ecran.waitForIdle()
         val vue = ecran.activity.window.decorView
@@ -42,7 +45,7 @@ class CaptureTest {
 
     @Test fun leviers() {
         val etat = Etat(null) { _, _ -> }
-        ecran.setContent { Instrument(etat, { _, _ -> }, {}, null, FloatArray(8)) }
+        ecran.setContent { Instrument(etat, presets(etat), VueRec(), { _, _ -> }, {}, null, FloatArray(8)) }
         fun haut(nom: String) = ecran.onNodeWithContentDescription(nom).performTouchInput { click(Offset(centerX, height * 0.4f)) }
         fun bas(nom: String) = ecran.onNodeWithContentDescription(nom).performTouchInput { click(Offset(centerX, height * 0.95f)) }
         haut("SOURCE 1-2")
@@ -59,6 +62,37 @@ class CaptureTest {
         capturer("leviers")
     }
 
+    @Test fun presetsEtRec() {
+        val etat = Etat(null) { _, _ -> }
+        val p = presets(etat)
+        val rec = VueRec()
+        var demarres = 0
+        rec.basculer = { demarres++ }
+        ecran.setContent { Instrument(etat, p, rec, { _, _ -> }, {}, null, FloatArray(8)) }
+        ecran.onNodeWithContentDescription("Preset suivant").performClick()
+        assertEquals(Presets.usine[1].nom, p.nom)
+        assertTrue(etat[Reglages.HOLD] > 0f)
+        etat[Reglages.HOLD] = 0.5f
+        ecran.onNodeWithContentDescription("Enregistrer le preset").performClick()
+        capturer("enregistrer-preset")
+        ecran.onNodeWithText("Enregistrer").performClick()
+        assertEquals(1, p.miens.size)
+        assertEquals(0.5f, p.miens[0].valeurs[Reglages.HOLD])
+        ecran.onNodeWithContentDescription("Choisir un preset").performClick()
+        capturer("liste-presets")
+        ecran.onNodeWithText(Presets.usine[0].nom).performClick()
+        assertEquals(0f, etat[Reglages.HOLD])
+        ecran.onNodeWithContentDescription("Enregistrer le son").performClick()
+        assertEquals(1, demarres)
+        rec.enCours = true
+        rec.secondes = 75
+        capturer("rec")
+        rec.enCours = false
+        rec.peutEnvoyer = true
+        rec.message = "Musique / Lyra9 / Lyra9 2026-12-29 13h45.wav"
+        capturer("rec-fini")
+    }
+
     @Test fun gestes() {
         val envois = mutableListOf<Pair<Int, Float>>()
         var coupe = 0
@@ -67,7 +101,7 @@ class CaptureTest {
         etat[Reglages.FAST + 2] = 1f
         etat[Reglages.DFB] = 0.8f
         ecran.setContent {
-            Instrument(etat, { v, f -> envois += v to f }, { coupe++ }, null, floatArrayOf(1f, .7f, .4f, .1f, 0f, .5f, .9f, .2f))
+            Instrument(etat, presets(etat), VueRec(), { v, f -> envois += v to f }, { coupe++ }, null, floatArrayOf(1f, .7f, .4f, .1f, 0f, .5f, .9f, .2f))
         }
         ecran.waitForIdle()
         capturer("ecran")

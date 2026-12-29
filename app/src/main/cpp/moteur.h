@@ -55,6 +55,21 @@ public:
         if (force > 0.f) pic[v].store(force);
     }
     void couper() { coupure.store(true); }
+    /** Enregistrement : le fil audio remplit une file, l'interface la vide régulièrement. */
+    void enregistrer(bool oui) {
+        if (oui) lu.store(ecrit.load());
+        debordement.store(false);
+        enregistre.store(oui);
+    }
+    bool aDeborde() const { return debordement.load(); }
+    int lireEnregistrement(float* t, int n) {
+        const uint32_t l = lu.load(std::memory_order_relaxed), e = ecrit.load(std::memory_order_acquire);
+        const int k = (int)std::min<uint32_t>(e - l, (uint32_t)n);
+        for (int i = 0; i < k; ++i) t[i] = file[(l + i) & (FILE_REC - 1)];
+        lu.store(l + k, std::memory_order_release);
+        return k;
+    }
+
     float niveauLfo() const { return vueLfo.load(std::memory_order_relaxed); }
     float niveauVoix(int v) const { return niveau[v].load(std::memory_order_relaxed); }
 
@@ -62,6 +77,8 @@ public:
         if (fs != fsActuel) preparer(fs);
         if (coupure.exchange(false)) resteCoupure = (int)(0.15f * fs);
 
+        const bool rec = enregistre.load();
+        uint32_t e = ecrit.load(std::memory_order_relaxed);
         float force[VOIX];
         for (int v = 0; v < VOIX; ++v) {
             const float p = pic[v].exchange(0.f);
@@ -117,8 +134,13 @@ public:
             sortie = sature(z);  // TOTAL FB : pris avant VOLUME, pour que VOLUME ne change pas le timbre
             const float s = sature(z * volume);
             out[2 * i] = out[2 * i + 1] = s;
+            if (rec) {
+                if (e - lu.load(std::memory_order_acquire) < FILE_REC) file[e++ & (FILE_REC - 1)] = s;
+                else debordement.store(true);
+            }
         }
         for (int v = 0; v < VOIX; ++v) niveau[v].store(voix[v].env, std::memory_order_relaxed);
+        ecrit.store(e, std::memory_order_release);
         vueLfo.store(lfo.voix, std::memory_order_relaxed);
     }
 
@@ -294,6 +316,10 @@ private:
 
     std::atomic<float> params[NB], contact[VOIX], pic[VOIX], niveau[VOIX];
     std::atomic<bool> coupure{false};
+    static constexpr uint32_t FILE_REC = 1u << 18;  // plus de 5 s de marge
+    float file[FILE_REC] = {};
+    std::atomic<uint32_t> ecrit{0}, lu{0};
+    std::atomic<bool> enregistre{false}, debordement{false};
     Voix voix[VOIX];
     HyperLfo lfo;
     float analog = 0.f, fond = 0.f, charge = 0.f, melange = 0.f, souffle = 0.f;

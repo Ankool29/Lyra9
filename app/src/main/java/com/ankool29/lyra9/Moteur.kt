@@ -9,5 +9,9 @@ object Moteur {
     external fun param(numero: Int, valeur: Float)
     external fun capteur(voix: Int, force: Float)
     external fun couper()
+    external fun frequence(): Int
+    external fun enregistrer(oui: Boolean)
+    external fun aDeborde(): Boolean
+    external fun lireEnregistrement(cible: FloatArray): Int
     external fun niveaux(cible: FloatArray)
 }

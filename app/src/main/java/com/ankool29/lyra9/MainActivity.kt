@@ -12,6 +12,8 @@ import com.ankool29.lyra9.ui.Instrument
 
 class MainActivity : ComponentActivity() {
     private lateinit var etat: Etat
+    private lateinit var presets: Presets
+    private lateinit var rec: Enregistreur
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,8 +27,11 @@ class MainActivity : ComponentActivity() {
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
         etat = Etat(getSharedPreferences("reglages", MODE_PRIVATE), Moteur::param)
         etat.toutEnvoyer()
+        presets = Presets(filesDir, etat, getSharedPreferences("reglages", MODE_PRIVATE))
+        rec = Enregistreur(applicationContext)
+        rec.recuperer()
         setContent {
-            Instrument(etat, toucher = Moteur::capteur, couper = Moteur::couper, niveaux = Moteur::niveaux)
+            Instrument(etat, presets, rec.vue, toucher = Moteur::capteur, couper = Moteur::couper, niveaux = Moteur::niveaux)
         }
     }
 
@@ -45,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         etat.enregistrer()
+        rec.arreter()
         for (v in 0 until 8) Moteur.capteur(v, 0f)
         Moteur.arreter()
         super.onStop()
