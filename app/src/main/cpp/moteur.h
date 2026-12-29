@@ -19,7 +19,8 @@ enum Param { TUNE = 0, SHARP = 8, FAST = 12, PITCH = 16, HOLD = 18, VOLUME = 20,
              MOD = 21, SOURCE = 25, STRUCTURE = 29, VIBRATO = 30, TOTAL_FB = 31,
              FREQ_A = 32, FREQ_B = 33, ET = 34, LINK = 35,  // Hz ; ET : 1 = AND, 0 = OR
              TIME = 36, DMOD = 38, SELF = 40, TRIANGLE = 41, DFB = 42, DMIX = 43,  // TIME en secondes
-             DRIVE = 44, XMIX = 45, NB = 46 };
+             DRIVE = 44, XMIX = 45,
+             ANALOG = 46, NB = 47 };  // ANALOG : dose des imperfections, 0 = aucune
 // SOURCE : 0 = arrêt, 0,5 = FM (une autre paire), 1 = LFO, remplacé par la sortie si TOTAL FB est levé
 
 inline float sature(float x) {  // approximation de tanh
@@ -73,6 +74,14 @@ public:
             gainCoupe += (coupe ? coefCoupe : lissage) * ((coupe ? 0.f : 1.f) - gainCoupe);
             lfo.avancer(lire(FREQ_A), lire(FREQ_B), lire(ET) > 0.5f, lire(LINK) > 0.5f, fs);
             volume += lissage * (lire(VOLUME) - volume);
+            // ANALOG : souffle, fuites, diaphonie, dérive. COUPER fait taire le fond jusqu'au prochain jeu.
+            const float a = lire(ANALOG);
+            analog += lissage * (a * a - analog);
+            if (coupe) sourdine = true;
+            fond += lissage * ((sourdine ? 0.f : analog) - fond);
+            float total = 0.f;
+            for (int v = 0; v < VOIX; ++v) total += voix[v].env;
+            charge += lissage * (total / VOIX - charge);
             for (int v = 0; v < VOIX; ++v) reglerVoix(v, force[v], coupe);
             for (int p = 0; p < VOIX / 2; ++p) reglerPaire(p);
             for (int k = 0; k < SURECH; ++k) {
@@ -82,9 +91,11 @@ public:
                     const Paire& q = paires[p];
                     deltaInc[p] = q.boucle * paires[p ^ 1].filtre + q.grande * paires[(p + 3) & 3].filtre + q.retour * sortie + q.lfo * lfo.voix;
                 }
+                // Diaphonie : l'alimentation commune laisse passer un peu de tout dans tout
+                const float fuite = analog * 14.f / (fsActuel * SURECH) * melange;
                 float s = 0.f;
                 for (int p = 0; p < VOIX / 2; ++p) {
-                    const float deux = echantillon(2 * p, deltaInc[p]) + echantillon(2 * p + 1, deltaInc[p]);
+                    const float deux = echantillon(2 * p, deltaInc[p] + fuite) + echantillon(2 * p + 1, deltaInc[p] + fuite);
                     // Liaison sans composante continue : deux voix ne peuvent pas se bloquer l'une l'autre
                     Paire& q = paires[p];
                     q.brut += coefMod * (deux / 0.48f - q.brut);
@@ -92,6 +103,7 @@ public:
                     q.filtre = q.brut - q.continu;
                     s += deux;
                 }
+                melange = s / 0.48f;
                 ligne[pos] = ligne[pos + TAPS] = s;
                 pos = (pos + 1) % TAPS;
             }
@@ -101,7 +113,7 @@ public:
             doux += coefDoux * (y - doux);
             const float h = doux - continu;
             continu += coefContinu * h;
-            const float z = distordre(retarder(h * 1.4f, fs) * gainCoupe, fs);
+            const float z = distordre(retarder(h * 1.4f + souffler(fs), fs) * gainCoupe, fs);
             sortie = sature(z);  // TOTAL FB : pris avant VOLUME, pour que VOLUME ne change pas le timbre
             const float s = sature(z * volume);
             out[2 * i] = out[2 * i + 1] = s;
@@ -117,6 +129,7 @@ private:
         float derive = 0.f, cibleDerive = 0.f;
         int tirage = 0;
         float phaseVib = 0.f;
+        float monte = 0.5f, pMonte = 2.f, pDescend = 2.f;  // triangle un peu penché
     };
     // Une paire de voix, comme source et comme cible de modulation
     struct Paire {
@@ -149,8 +162,18 @@ private:
         mixDelay += lissage * (lire(DMIX) - mixDelay);
         // Chaque ligne nourrit l'autre. Un souffle infime permet à la boucle de démarrer seule.
         for (int k = 0; k < 2; ++k)
-            lignes[k].ecrire(gainCoupe * sature(sec + retourDelay * lignes[1 - k].sortie + 1e-4f * hasard()));
+        {
+            const float x = sec + retourDelay * lignes[1 - k].sortie;
+            // Mémoire lo-fi : du grain qui suit le son, et plus de souffle quand le temps s'allonge
+            const float grain = fond * std::sqrt(temps[k] / 0.1f) * (0.0025f + 0.03f * std::fabs(x));
+            lignes[k].ecrire(gainCoupe * sature(x + (1e-4f + grain) * hasard()));
+        }
         return sec * (1.f - mixDelay) + 0.7f * (lignes[0].sortie + lignes[1].sortie) * mixDelay;
+    }
+
+    float souffler(float fs) {
+        souffle += (1.f - std::exp(-2.f * (float)M_PI * 3500.f / fs)) * (hasard() - souffle);
+        return fond * 0.006f * souffle;
     }
 
     float distordre(float x, float fs) {
@@ -210,7 +233,10 @@ private:
         const float h = lire(HOLD + v / 4);
         const float seuil = rapide ? 0.55f : 0.03f;
         const float plancher = h <= seuil ? 0.f : std::pow((h - seuil) / (1.f - seuil), 0.7f);
+        // FAST rend aussi les capteurs moins sensibles
+        if (rapide) force *= 0.5f + 0.5f * force;
         const float cible = coupe ? 0.f : std::max(force, plancher);
+        if (cible > 0.f) sourdine = false;
         float c;
         if (coupe) c = coefCoupe;
         else if (cible > x.env) c = force >= plancher ? coefAttaque[std::clamp((int)(force * 63.f), 0, 63)] : coefHold;
@@ -221,7 +247,7 @@ private:
         // Dérive lente, quelques centièmes de demi-ton
         if (--x.tirage <= 0) {
             x.tirage = (int)(fsActuel * (0.6f + 0.4f * hasard()));
-            x.cibleDerive = 0.0012f * hasard();
+            x.cibleDerive = (0.0008f + 0.007f * analog) * hasard();
         }
         x.derive += 0.00002f * (x.cibleDerive - x.derive);
 
@@ -236,12 +262,19 @@ private:
         x.phaseVib += vitesses[v] / fsActuel;
         if (x.phaseVib >= 1.f) x.phaseVib -= 1.f;
         const float vib = vibrato > 1e-6f ? vibrato * std::sin(2.f * (float)M_PI * x.phaseVib) : 0.f;
-        const float f = x.hz * (1.f + x.derive + vib + 0.012f * (x.env - 1.f));
+        const float f = x.hz * (1.f + x.derive + vib - 0.006f * analog * charge + 0.012f * (x.env - 1.f));
         x.inc = std::clamp(f / (fsActuel * SURECH), 0.f, 0.1f);
         const float brillance = x.sharp * x.sharp * (0.35f + 0.65f * x.env);
         x.gain = 0.9f + 40.f * brillance;
         x.norme = 1.f / (1.f + 0.75f * x.sharp);
-        const float amp = 0.24f * x.env * x.env;
+        // Chaque voix a son caractère : niveau et symétrie. Une voix muette fuit un peu, surtout dans l'aigu.
+        static constexpr float ecartNiveau[VOIX] = {0.9f, -0.6f, 0.4f, -1.f, 0.7f, -0.3f, 1.f, -0.8f};
+        static constexpr float ecartForme[VOIX] = {-0.5f, 0.8f, 1.f, -0.7f, 0.4f, -1.f, 0.6f, -0.4f};
+        x.monte = 0.5f + 0.09f * analog * ecartForme[v];
+        x.pMonte = 1.f / x.monte;
+        x.pDescend = 1.f / (1.f - x.monte);
+        const float fuite = 0.005f * fond * (1.f + 2.f * charge) * std::clamp(std::sqrt(x.hz / 300.f), 0.5f, 2.5f);
+        const float amp = 0.24f * (x.env * x.env * (1.f + 0.3f * analog * ecartNiveau[v]) + fuite);
         x.dAmp = (amp - x.amp) / SURECH;
     }
 
@@ -253,7 +286,7 @@ private:
         if (x.phase >= 1.f) x.phase -= 1.f;
         x.amp += x.dAmp;
         if (x.amp < 1e-9f) return 0.f;
-        const float tri = 4.f * std::fabs(x.phase - 0.5f) - 1.f;
+        const float tri = 1.f - 2.f * (x.phase < x.monte ? x.phase * x.pMonte : (1.f - x.phase) * x.pDescend);
         // Le flanc du carré dure toujours quelques échantillons : pas de repliement
         const float g = std::max(0.9f, std::min(x.gain, 0.125f / (inc + 1e-6f)));
         return sature(g * tri) / sature(g) * x.norme * x.amp;
@@ -263,6 +296,8 @@ private:
     std::atomic<bool> coupure{false};
     Voix voix[VOIX];
     HyperLfo lfo;
+    float analog = 0.f, fond = 0.f, charge = 0.f, melange = 0.f, souffle = 0.f;
+    bool sourdine = false;
     Ligne lignes[2];
     Distorsion disto;
     float temps[2] = {}, modDelay[2] = {}, retourDelay = 0.f, mixDelay = 0.f, drive = 0.f, mixDisto = 0.f, gainCoupe = 1.f;

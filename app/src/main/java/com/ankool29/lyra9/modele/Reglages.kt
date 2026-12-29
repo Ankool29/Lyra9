@@ -29,7 +29,8 @@ object Reglages {
     const val DMIX = 43
     const val DRIVE = 44
     const val XMIX = 45
-    const val NB = 46
+    const val ANALOG = 46 // souffle, fuites entre voix, dérive, écarts entre voix
+    const val NB = 47
 
     /** Au-delà, le delay sonne tout seul : COUPER ramène FB ici. */
     const val FB_CALME = 0.45f
@@ -84,6 +85,7 @@ object Reglages {
         DFB -> 0.35f
         DMIX -> 0.3f
         DRIVE -> 0.3f
+        ANALOG -> 0.5f
         else -> 0f
     }
 

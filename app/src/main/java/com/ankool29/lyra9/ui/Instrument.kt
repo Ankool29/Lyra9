@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ankool29.lyra9.Etat
 import com.ankool29.lyra9.modele.Reglages
+import com.ankool29.lyra9.modele.Reglages.ANALOG
 import com.ankool29.lyra9.modele.Reglages.DFB
 import com.ankool29.lyra9.modele.Reglages.DMIX
 import com.ankool29.lyra9.modele.Reglages.DMOD
@@ -127,10 +128,11 @@ fun Instrument(
                 bouton(DFB, "FB", "FB")
                 bouton(DMIX, "MIX DELAY", "MIX")
             }
-            Section("DISTORTION", 4f, Modifier) {
+            Section("DISTORTION", 5f, Modifier) {
                 bouton(DRIVE, "DRIVE", "DRIVE")
                 bouton(XMIX, "MIX DISTORTION", "MIX")
                 Rotatif("VOLUME", "VOL", etat[VOLUME], pourcent(etat[VOLUME]), Clair, { etat[VOLUME] = it }, Reglages.defaut(VOLUME), Modifier.weight(1f), HAUT)
+                bouton(ANALOG, "ANALOG", "ANALOG")
                 BoutonCouper(Modifier.weight(1f), HAUT) {
                     etat[HOLD] = 0f
                     etat[HOLD + 1] = 0f

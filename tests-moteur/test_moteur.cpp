@@ -351,6 +351,48 @@ int main() {
         verifier(rms(a) > 1.5 * net, "DRIVE pousse le son", rms(a) / net);
         verifier(20 * std::log10(pire / fond) < -35, "repliement de la distorsion, dB", 20 * std::log10(pire / fond));
     }
+    {   // ANALOG : fond audible mais discret, silence après COUPER, retour du fond quand on rejoue
+        auto db = [](double x) { return 20 * std::log10(x + 1e-12); };
+        for (float a : {0.5f, 1.f}) {
+            auto m = neuf();
+            m->param(ANALOG, a);
+            for (int v = 0; v < 8; ++v) m->param(TUNE + v, 73.f * (v + 1));
+            m->param(TIME, 0.14f);
+            m->param(TIME + 1, 0.3f);
+            m->param(DMIX, 0.3f);
+            rendre(*m, 1);
+            const double repos = db(rms(rendre(*m, 2)));
+            verifier(a < 1 ? repos > -80 && repos < -58 : repos > -66 && repos < -42, "fond au repos, dB", repos);
+            m->capteur(0, 1);
+            rendre(*m, 1);
+            const double joue = db(rms(rendre(*m, 1)));
+            verifier(joue - repos > 25, "écart entre jeu et fond, dB", joue - repos);
+            m->capteur(0, 0);
+            m->couper();
+            rendre(*m, 1);
+            verifier(db(rms(rendre(*m, 1))) < -85, "silence après COUPER, dB", db(rms(rendre(*m, 1))));
+        }
+        // Justesse : la dérive reste musicale
+        auto m = neuf();
+        m->param(ANALOG, 0.5f);
+        m->param(TUNE, 440);
+        m->capteur(0, 1);
+        rendre(*m, 1);
+        double pire = 0, mini = 1e9, maxi = 0;
+        for (int k = 0; k < 40; ++k) {
+            auto a = rendre(*m, 1);
+            double debut = -1, fin = 0;
+            int n = 0;
+            for (size_t i = 1; i < a.size(); ++i)
+                if (a[i - 1] < 0 && a[i] >= 0) { fin = i - a[i] / (a[i] - a[i - 1]); if (debut < 0) debut = fin; else ++n; }
+            const double c = 1200 * std::log2(n * FS / (fin - debut) / 440);
+            pire = std::max(pire, std::fabs(c));
+            mini = std::min(mini, c);
+            maxi = std::max(maxi, c);
+        }
+        verifier(pire < 10, "dérive maximale, centièmes", pire);
+        verifier(maxi - mini > 0.5, "la hauteur vit", maxi - mini);
+    }
     {   // tout à fond : ni saturation numérique, ni valeur folle, et coût
         auto m = neuf();
         for (int i = 0; i < 4; ++i) { m->param(SHARP + i, 1); m->param(MOD + i, 0.5f); m->param(SOURCE + i, i < 2 ? 0.5f : 1.f); }
@@ -359,7 +401,7 @@ int main() {
         m->param(HOLD, 1);
         m->param(HOLD + 1, 1);
         m->param(VOLUME, 1);
-        for (int i : {(int)ET, (int)LINK, (int)DMOD, DMOD + 1, (int)SELF, (int)DFB, (int)DMIX, (int)DRIVE, (int)XMIX}) m->param(i, 1);
+        for (int i : {(int)ET, (int)LINK, (int)DMOD, DMOD + 1, (int)SELF, (int)DFB, (int)DMIX, (int)DRIVE, (int)XMIX, (int)ANALOG}) m->param(i, 1);
         m->param(FREQ_A, 160);
         m->param(FREQ_B, 90);
         m->param(TIME, 1.4f);
